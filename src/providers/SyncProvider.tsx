@@ -1,0 +1,130 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../lib/db'
+import { runSync, type SyncResult } from '../lib/sync'
+import { useSettings } from './SettingsProvider'
+import { useAuth } from './AuthProvider'
+
+export type SyncStatus = 'disabled' | 'idle' | 'syncing' | 'error' | 'offline' | 'needs_login'
+
+interface SyncContextValue {
+  status: SyncStatus
+  error: string | null
+  lastSyncAt: string | null
+  lastResult: SyncResult | null
+  configured: boolean
+  syncNow: () => Promise<SyncResult | null>
+}
+
+const SyncContext = createContext<SyncContextValue | null>(null)
+
+export function SyncProvider({ children }: { children: ReactNode }) {
+  const { settings } = useSettings()
+  const { status: authStatus } = useAuth()
+  const cfg = settings.integrations.supabase
+  const allowed = authStatus === 'authenticated'
+  const meta = useLiveQuery(() => db.syncMeta.get('state'), [])
+  const [status, setStatus] = useState<SyncStatus>('idle')
+  const [error, setError] = useState<string | null>(null)
+  const [lastResult, setLastResult] = useState<SyncResult | null>(null)
+  const busy = useRef(false)
+
+  const configured = Boolean(cfg.enabled && cfg.url.trim() && cfg.anonKey.trim())
+
+  useEffect(() => {
+    if (!configured) {
+      setStatus('disabled')
+      return
+    }
+    if (!allowed) {
+      setStatus('idle')
+      return
+    }
+    if (!navigator.onLine) {
+      setStatus('offline')
+      return
+    }
+    setStatus((prev) => (prev === 'syncing' ? prev : 'idle'))
+  }, [configured, allowed])
+
+  const doSync = useCallback(async (): Promise<SyncResult | null> => {
+    if (!configured || !allowed || busy.current) return null
+    busy.current = true
+    setStatus('syncing')
+    setError(null)
+    try {
+      const result = await runSync(settings)
+      setLastResult(result)
+      setStatus('idle')
+      return result
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Error al sincronizar'
+      setError(message)
+      setStatus(message.toLowerCase().includes('sesión') ? 'needs_login' : 'error')
+      return null
+    } finally {
+      busy.current = false
+    }
+  }, [configured, allowed, settings])
+
+  const doSyncRef = useRef(doSync)
+  useEffect(() => {
+    doSyncRef.current = doSync
+  }, [doSync])
+
+  useEffect(() => {
+    if (!configured || !allowed) return
+    const onOnline = () => {
+      setStatus('idle')
+      void doSyncRef.current()
+    }
+    const onOffline = () => setStatus('offline')
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [configured, allowed])
+
+  useEffect(() => {
+    if (!configured || !allowed || !cfg.autoSync) return
+    const initial = setTimeout(() => void doSyncRef.current(), 2500)
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) void doSyncRef.current()
+    }, 60_000)
+    return () => {
+      clearTimeout(initial)
+      clearInterval(interval)
+    }
+  }, [configured, allowed, cfg.autoSync, cfg.url, cfg.email])
+
+  const value = useMemo<SyncContextValue>(
+    () => ({
+      status,
+      error,
+      lastSyncAt: meta?.lastSyncAt ?? null,
+      lastResult,
+      configured,
+      syncNow: doSync,
+    }),
+    [status, error, meta?.lastSyncAt, lastResult, configured, doSync],
+  )
+
+  return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>
+}
+
+export function useSync(): SyncContextValue {
+  const ctx = useContext(SyncContext)
+  if (!ctx) throw new Error('useSync debe usarse dentro de SyncProvider')
+  return ctx
+}

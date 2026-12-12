@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es-PE" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="SERVITEC R&J — Sistema offline-first de gestión para talleres de reparación electrónica: recepción, garantías, ventas, caja y reportes." />
+    <meta name="theme-color" content="#4f46e5" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SERVITEC R&J" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <title>SERVITEC R&J — Gestión de Taller</title>
+    <script>
+      // Evita el destello de tema incorrecto antes de que React monte.
+      (function () {
+        try {
+          var stored = localStorage.getItem('svt.theme');
+          var mode = stored === 'light' || stored === 'dark' || stored === 'auto' ? stored : 'auto';
+          var dark = mode === 'dark' || (mode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          document.documentElement.dataset.mode = mode;
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      html { background: #f4f5fb; }
+      html[data-theme='dark'] { background: #070b16; }
+      #root { min-height: 100dvh; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="print-root" aria-hidden="true"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
