@@ -43,6 +43,18 @@ function pageCss(format: PrintFormat): string {
   return '@page { size: 80mm auto; margin: 0; } html, body { width: 80mm; }'
 }
 
+/** Nombre sugerido para "Guardar como PDF" y para identificar el documento. */
+function printableFileName(title: string, format: PrintFormat): string {
+  const suffix = format === 'letter' ? '' : ` - ${format === '58' ? '58mm' : '80mm'}`
+  return (
+    `${title}${suffix}`
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120) || 'documento'
+  )
+}
+
 function PrintPreview({ node, format }: { node: ReactNode; format: PrintFormat }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
@@ -83,7 +95,7 @@ function PrintPreview({ node, format }: { node: ReactNode; format: PrintFormat }
 export function PrintProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<PrintRequest | null>(null)
   const [format, setFormat] = useState<PrintFormat>('80')
-  const [printing, setPrinting] = useState<{ format: PrintFormat; node: ReactNode; key: number } | null>(null)
+  const [printing, setPrinting] = useState<{ format: PrintFormat; node: ReactNode; key: number; title: string } | null>(null)
   const [busy, setBusy] = useState<'png' | 'share' | null>(null)
   const captureRef = useRef<HTMLDivElement>(null)
   const toast = useToast()
@@ -95,6 +107,9 @@ export function PrintProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!printing) return
+    const previousTitle = document.title
+    // Chrome/Edge usan document.title como nombre sugerido al Guardar como PDF.
+    document.title = printing.title
     const style = document.createElement('style')
     style.id = 'svt-print-page-style'
     style.textContent = pageCss(printing.format)
@@ -105,6 +120,7 @@ export function PrintProvider({ children }: { children: ReactNode }) {
     const cleanup = () => {
       if (done) return
       done = true
+      document.title = previousTitle
       document.getElementById('svt-print-page-style')?.remove()
       document.body.classList.remove('svt-printing')
       setPrinting(null)
@@ -122,6 +138,7 @@ export function PrintProvider({ children }: { children: ReactNode }) {
     return () => {
       clearTimeout(trigger)
       clearTimeout(fallback)
+      document.title = previousTitle
       window.removeEventListener('afterprint', cleanup)
       document.getElementById('svt-print-page-style')?.remove()
       document.body.classList.remove('svt-printing')
@@ -235,7 +252,12 @@ export function PrintProvider({ children }: { children: ReactNode }) {
                 leftIcon={Printer}
                 onClick={() => {
                   if (!request) return
-                  setPrinting({ format, node: request.render(format), key: Date.now() })
+                  setPrinting({
+                    format,
+                    node: request.render(format),
+                    key: Date.now(),
+                    title: printableFileName(request.title, format),
+                  })
                 }}
               >
                 Imprimir
@@ -258,6 +280,9 @@ export function PrintProvider({ children }: { children: ReactNode }) {
               {format === 'letter'
                 ? 'Tamaño Carta: ideal para constancias formales. En el diálogo de impresión elige papel Carta o A4 y escala 100%.'
                 : 'Tiketera térmica: en el diálogo de impresión elige la impresora térmica y escala 100%. El ancho se ajusta a 58 mm u 80 mm.'}
+            </p>
+            <p className="text-[10.5px] text-faint">
+              Al guardar como PDF se sugerirá: <span className="font-mono text-muted">{printableFileName(request.title, format)}.pdf</span>
             </p>
           </div>
 

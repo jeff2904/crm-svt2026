@@ -303,6 +303,11 @@ export interface Order {
   workPerformed?: string
   /** Técnico que ejecutó la reparación. */
   repairTechnician?: string
+  /** Recepción múltiple: agrupa varias órdenes del mismo cliente/visita. */
+  batchId?: string
+  batchCode?: string
+  batchIndex?: number
+  batchSize?: number
   statusHistory: OrderStatusEvent[]
   clientSignatureUrl: string | null
   clientSignedAt?: ISODate

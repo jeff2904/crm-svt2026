@@ -312,6 +312,262 @@ export async function createIntake(input: IntakeInput): Promise<IntakeResult> {
   )
 }
 
+export interface BatchIntakeInput {
+  items: IntakeInput[]
+}
+
+export interface BatchIntakeResult {
+  orders: Order[]
+  client: Client
+  equipment: Equipment[]
+  batchId: string
+  batchCode: string
+}
+
+function makeBatchCode(): string {
+  const now = new Date()
+  const date = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+  return `LOTE-${date}-${uuid().slice(0, 4).toUpperCase()}`
+}
+
+async function resolveClientForBatch(input: IntakeInput['client'], now: string): Promise<Client> {
+  const docNumber = normalizeDoc(input.docNumber)
+  let client: Client | undefined
+  if (input.id) {
+    client = await db.clients.get(input.id)
+    if (client?.deleted) client = undefined
+  }
+  if (!client && docNumber) {
+    const matches = await db.clients.where('docNumber').equals(docNumber).toArray()
+    client = matches.find((c) => !c.deleted)
+  }
+  if (!client && input.phone) {
+    const matches = await db.clients.where('phone').equals(input.phone).toArray()
+    client = matches.find((c) => !c.deleted)
+  }
+  if (client) {
+    client = {
+      ...client,
+      docType: input.docType,
+      docNumber: docNumber || client.docNumber,
+      name: input.name.trim() || client.name,
+      phone: input.phone || client.phone,
+      email: input.email || client.email,
+      address: input.address || client.address,
+      city: input.city || client.city,
+      updatedAt: now,
+    }
+    await db.clients.put(client)
+    return client
+  }
+  const created: Client = {
+    id: uuid(),
+    docType: input.docType,
+    docNumber,
+    name: input.name.trim(),
+    phone: input.phone,
+    email: input.email,
+    address: input.address,
+    city: input.city,
+    notes: '',
+    createdAt: now,
+    updatedAt: now,
+  }
+  await db.clients.add(created)
+  return created
+}
+
+async function createOrderForBatchItem(params: {
+  client: Client
+  input: IntakeInput
+  settings: Settings
+  now: string
+  batchId: string
+  batchCode: string
+  batchIndex: number
+  batchSize: number
+}): Promise<{ order: Order; equipment: Equipment; settings: Settings }> {
+  const { client, input, now, batchId, batchCode, batchIndex, batchSize } = params
+  let settings = params.settings
+
+  let equipment: Equipment | undefined
+  let existingEquipment = false
+  if (input.equipment.id) {
+    equipment = await db.equipment.get(input.equipment.id)
+    if (equipment?.deleted) equipment = undefined
+    if (equipment) existingEquipment = true
+  }
+  if (!equipment && input.equipment.code) {
+    const matches = await db.equipment.where('code').equals(input.equipment.code).toArray()
+    const found = matches.find((e) => !e.deleted)
+    if (found) {
+      equipment = found
+      existingEquipment = true
+    }
+  }
+  if (equipment) {
+    equipment = {
+      ...equipment,
+      clientId: client.id,
+      type: input.equipment.type || equipment.type,
+      brand: input.equipment.brand || equipment.brand,
+      model: input.equipment.model || equipment.model,
+      serial: input.equipment.serial || equipment.serial,
+      notes: input.equipment.notes || equipment.notes,
+      updatedAt: now,
+    }
+    await db.equipment.put(equipment)
+  } else {
+    const taken = takeCounter(settings, 'EQ')
+    settings = taken.settings
+    equipment = {
+      id: uuid(),
+      code: taken.folio,
+      clientId: client.id,
+      type: input.equipment.type,
+      brand: input.equipment.brand,
+      model: input.equipment.model,
+      serial: input.equipment.serial,
+      notes: input.equipment.notes,
+      createdAt: now,
+      updatedAt: now,
+    }
+    await db.equipment.add(equipment)
+  }
+
+  const orderTaken = takeCounter(settings, input.serviceType)
+  settings = orderTaken.settings
+  const fee = input.serviceType === 'EG' ? 0 : round2(Math.max(0, input.diagnosis.fee))
+  const diagnosticPaid =
+    input.serviceType === 'FG' && input.diagnosis.chargedAtIntake
+      ? round2(Math.min(Math.max(0, input.diagnosis.paidAtIntake), fee || input.diagnosis.paidAtIntake))
+      : 0
+
+  const order: Order = {
+    id: uuid(),
+    folio: orderTaken.folio,
+    type: input.serviceType,
+    status: 'recibido',
+    trackingToken: uuid(),
+    clientId: client.id,
+    client: {
+      name: client.name,
+      docType: client.docType,
+      docNumber: client.docNumber,
+      phone: client.phone,
+      address: client.address,
+      city: client.city,
+    },
+    equipmentId: equipment.id,
+    equipmentCode: equipment.code,
+    equipment: {
+      type: equipment.type,
+      brand: equipment.brand,
+      model: equipment.model,
+      serial: equipment.serial,
+    },
+    reentry: input.reentry || existingEquipment,
+    issue: input.issue,
+    accessories: input.accessories,
+    observations: input.observations,
+    checklist: input.checklist,
+    photos: input.photos,
+    warrantyInfo: input.serviceType === 'EG' ? input.warrantyInfo : null,
+    diagnosis: {
+      fee,
+      chargedAtIntake: input.diagnosis.chargedAtIntake,
+      paidAtIntake: diagnosticPaid,
+      paymentMethod: input.diagnosis.paymentMethod,
+      decision: 'pending',
+      notes: input.diagnosis.notes,
+    },
+    quote: { items: [], labor: 0, discount: 0, agreedTotal: 0 },
+    payments: [],
+    liquidation: null,
+    workPerformed: '',
+    repairTechnician: '',
+    batchId,
+    batchCode,
+    batchIndex,
+    batchSize,
+    statusHistory: [
+      { status: 'recibido', at: now, note: `Recepción múltiple ${batchCode} (${batchIndex}/${batchSize})` },
+    ],
+    clientSignatureUrl: input.clientSignatureUrl,
+    clientSignedAt: input.clientSignatureUrl ? now : undefined,
+    acceptedTerms: input.acceptedTerms,
+    notes: input.notes,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  if (diagnosticPaid > 0) {
+    const tx = paymentTransaction(order, diagnosticPaid, input.diagnosis.paymentMethod, 'diagnostico')
+    order.payments = [
+      {
+        id: uuid(),
+        amount: diagnosticPaid,
+        method: input.diagnosis.paymentMethod,
+        at: now,
+        kind: 'diagnostico',
+        note: 'Cobro de diagnóstico al ingreso',
+        transactionId: tx.id,
+      },
+    ]
+    await db.transactions.add(tx)
+  }
+
+  await db.orders.add(order)
+  return { order, equipment, settings }
+}
+
+/**
+ * Registra una visita con varios equipos. Crea una orden independiente por equipo
+ * (con su propio folio, QR, estado y ticket) y las agrupa con batchId/batchCode.
+ */
+export async function createIntakeBatch(input: BatchIntakeInput): Promise<BatchIntakeResult> {
+  if (!input.items.length) throw new Error('Agrega al menos un equipo.')
+  return db.transaction(
+    'rw',
+    [db.settings, db.clients, db.equipment, db.orders, db.transactions],
+    async () => {
+      let settings = (await db.settings.get(SETTINGS_ID)) ?? createDefaultSettings()
+      const now = nowIso()
+      const first = input.items[0]
+      const client = await resolveClientForBatch(first.client, now)
+      const batchId = uuid()
+      const batchCode = makeBatchCode()
+      const seen = new Set<string>()
+      const orders: Order[] = []
+      const equipmentList: Equipment[] = []
+
+      for (let index = 0; index < input.items.length; index += 1) {
+        const item = input.items[index]
+        const code = item.equipment.code?.trim().toUpperCase()
+        const identity = item.equipment.id ? `id:${item.equipment.id}` : code ? `code:${code}` : ''
+        if (identity && seen.has(identity)) throw new Error(`El equipo ${code || item.equipment.id} está repetido en el lote.`)
+        if (identity) seen.add(identity)
+        const result = await createOrderForBatchItem({
+          client,
+          input: item,
+          settings,
+          now,
+          batchId,
+          batchCode,
+          batchIndex: index + 1,
+          batchSize: input.items.length,
+        })
+        settings = result.settings
+        orders.push(result.order)
+        equipmentList.push(result.equipment)
+      }
+
+      await db.settings.put({ ...settings, updatedAt: now })
+      return { orders, client, equipment: equipmentList, batchId, batchCode }
+    },
+  )
+}
+
 export async function getOrder(id: string): Promise<Order | undefined> {
   const order = await db.orders.get(id)
   return order && !order.deleted ? order : undefined

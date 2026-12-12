@@ -73,6 +73,7 @@ export function ReviewStep({
   settings,
   errors,
   signatureRequired,
+  batchTotal,
   onEdit,
 }: {
   form: IntakeFormState
@@ -80,6 +81,7 @@ export function ReviewStep({
   settings: Settings
   errors: StepErrors
   signatureRequired: boolean
+  batchTotal?: number
   onEdit: (step: number) => void
 }) {
   const [signing, setSigning] = useState(!form.signature)
@@ -113,7 +115,9 @@ export function ReviewStep({
         </div>
         <div className="text-right">
           <p className="text-[10px] font-bold uppercase tracking-wider text-faint">Correlativo</p>
-          <p className="font-mono text-[14px] font-extrabold text-ink">{peekFolio(settings, form.serviceType)}</p>
+          <p className="font-mono text-[14px] font-extrabold text-ink">
+            {batchTotal && batchTotal > 1 ? 'Al confirmar' : peekFolio(settings, form.serviceType)}
+          </p>
         </div>
         <Button variant="secondary" size="sm" leftIcon={Pencil} onClick={() => onEdit(1)}>
           Cambiar

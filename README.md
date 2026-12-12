@@ -17,6 +17,7 @@ Sistema de gestión para talleres de reparación electrónica, **100 % local-fir
 | **Fase 5** | Estado de resultados, reportes por medio de pago, CSV, respaldo/restauración JSON, PWA offline | ✅ Implementado |
 | **Fase 6** | Sincronización Supabase (auth, multi-taller, RLS, espejo genérico, seguimiento público), SQL listo para ejecutar | ✅ Implementado — requiere proyecto Supabase del taller |
 | **Fase 7** | Login local profesional: cuenta de administrador, PBKDF2, código de recuperación, bloqueo por inactividad y gestión en Ajustes → Seguridad | ✅ Implementado |
+| **Fase 8** | Recepción múltiple por lote: varios equipos, una firma, órdenes/tickets/QR independientes y agrupación `batchId` | ✅ Implementado |
 
 Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline** con service worker y flujos E2E ejecutados en navegador (capturas en [`docs/screens`](docs/screens)).
 
@@ -161,16 +162,27 @@ utilidad neta           = ingresos − costos directos − gastos operativos
 | `/inventario` | Inventario | Costo, precio, margen, stock mínimo, ajustes |
 | `/caja` | Caja | Apertura, ingresos/gastos, arqueo, cierre imprimible |
 | `/reportes` | Reportes | Estado de resultados, caja, top productos/marcas, CSV |
-| `/ajustes` | Configuración | Negocio, marca, operación, documentos, integraciones, datos |
+| `/ajustes` | Configuración | Negocio, marca, operación, documentos, seguridad, integraciones, datos |
 | `/s/:token` | Seguimiento | Página pública del cliente (QR 1) |
 | `/e/:code` | Ficha de equipo | Historial técnico: fallas, trabajos, repuestos, técnico y garantía (QR 2) |
 
 ### Wizard de recepción
 
 1. **Cliente**: búsqueda local por DNI/RUC/nombre/teléfono; si no existe y la API está activa, consulta automática; validación de 8/11 dígitos, RUC 10/20 + dígito verificador, celular 9 dígitos.
-2. **Servicio y equipo**: EG/FG, escaneo QR (BarcodeDetector + entrada manual), reingreso, marca/modelo/serie.
-3. **Falla y estado**: falla, accesorios, checklist (rayaduras, golpes, pantalla, tornillos), fotos, datos de garantía o diagnóstico.
-4. **Revisión y firma**: resumen con edición por pasos, términos, firma digital, correlativo previsto, confirmación.
+2. **Servicios y equipos**: uno o varios equipos en la misma recepción; cada uno con su EG/FG, escaneo QR, reingreso, marca/modelo/serie.
+3. **Fallas y estado**: por equipo: falla, accesorios, checklist, fotos, datos de garantía o diagnóstico.
+4. **Revisión y firma**: resumen por equipo, una sola firma/términos, correlativo al confirmar y creación atómica de todas las órdenes.
+
+### Recepción múltiple / lote
+
+Un cliente puede traer varios equipos el mismo día. Se registran en **una sola sesión** y se crean **órdenes independientes**:
+
+- Un `batchId` y `batchCode` (ej. `LOTE-20261212-ABCD`) agrupan la visita.
+- Cada equipo conserva su folio EG/FG, código EQ, QR de seguimiento, ticket, etiqueta, estado, diagnóstico, pagos, garantía e historial.
+- Una sola firma y aceptación de términos para todo el lote.
+- El detalle de cada orden muestra **“Otros equipos del lote”**.
+- La pantalla final lista todos los tickets/etiquetas y permite imprimirlos por separado.
+- No se crea un ticket combinado: cada producto tiene el suyo.
 
 ### Historial técnico por equipo
 
@@ -281,6 +293,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 - `npm run build` correcto: precache de 32 entradas (~1.6 MiB), `sw.js` generado.
 - **PWA offline**: carga inicial, service worker activo, recarga con red deshabilitada y app funcional (`docs/screens/79-pwa-offline.png`).
 - **Login local**: creación de administrador, código de recuperación, bloqueo por inactividad, desbloqueo, cierre de sesión, recuperación de contraseña y cambio de contraseña verificados en navegador.
+- **Recepción múltiple**: lote de 2 equipos (FG + EG), una firma, dos órdenes independientes con folios/QR/tickets propios y mismo `batchCode`, verificado en navegador (`docs/screens/111-batch-success.png`).
 - **PWA + login offline**: recarga sin red con sesión activa y cuenta local (`docs/screens/109-auth-pwa-offline.png`).
 - **E2E** en navegador real (Chrome headless + CDP):
   - Recepción FG con búsqueda, QR, checklist, diagnóstico, firma y ticket.

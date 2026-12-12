@@ -88,6 +88,14 @@ export default function OrdenDetallePage() {
     return rows.filter((o) => !o.deleted && o.id !== order.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }, [order?.equipmentId, order?.id])
 
+  const batchOrders = useLiveQuery(async () => {
+    if (!order?.batchId) return []
+    const rows = await db.orders.toArray()
+    return rows
+      .filter((o) => !o.deleted && o.batchId === order.batchId && o.id !== order.id)
+      .sort((a, b) => (a.batchIndex ?? 0) - (b.batchIndex ?? 0))
+  }, [order?.batchId, order?.id])
+
   const [quoteOpen, setQuoteOpen] = useState(false)
   const [paymentOpen, setPaymentOpen] = useState(false)
   const [deliveryOpen, setDeliveryOpen] = useState(false)
@@ -292,6 +300,7 @@ export default function OrdenDetallePage() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <ServiceChip type={order.type} />
                 <StatusBadge status={order.status} />
+                {order.batchCode && <Badge tone="info">Lote {order.batchCode}</Badge>}
               </div>
             </div>
           </>
@@ -701,6 +710,40 @@ export default function OrdenDetallePage() {
                     order={previous}
                     onOpen={() => navigate(`/ordenes/${previous.id}`)}
                   />
+                ))}
+              </div>
+            </SectionCard>
+          )}
+
+          {order.batchCode && batchOrders && batchOrders.length > 0 && (
+            <SectionCard
+              title="Otros equipos del lote"
+              description={`${order.batchCode} · ${(order.batchSize ?? batchOrders.length + 1)} equipos recibidos juntos.`}
+              icon={Package}
+            >
+              <div className="space-y-2">
+                {batchOrders.map((previous) => (
+                  <button
+                    key={previous.id}
+                    type="button"
+                    onClick={() => navigate(`/ordenes/${previous.id}`)}
+                    className="flex w-full items-center gap-3 rounded-xl border border-line bg-canvas/50 px-3 py-2.5 text-left transition-colors hover:border-brand/40 hover:bg-brand-soft/40"
+                  >
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-faint">
+                      <Package className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[11.5px] font-bold text-ink">{previous.folio}</span>
+                        <ServiceChip type={previous.type} compact />
+                        <StatusBadge status={previous.status} size="sm" />
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-muted">
+                        {previous.equipment.brand} {previous.equipment.model} · {previous.equipmentCode}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+                  </button>
                 ))}
               </div>
             </SectionCard>
