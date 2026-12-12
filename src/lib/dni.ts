@@ -38,6 +38,17 @@ function extractName(payload: unknown): string {
   const data = (record.data && typeof record.data === 'object' ? record.data : null) as Record<string, unknown> | null
   const candidates = [data, record, record.result, record.persona].filter(Boolean) as Record<string, unknown>[]
   for (const candidate of candidates) {
+    // Decolecta/RENIEC entrega first_name + apellidos. Componemos en orden
+    // nombres → apellido paterno → apellido materno, no como full_name (que
+    // viene con los apellidos primero).
+    const firstName = pickString(candidate, ['first_name'])
+    const paternal = pickString(candidate, ['first_last_name', 'apellido_paterno', 'apellidoPaterno'])
+    const maternal = pickString(candidate, ['second_last_name', 'apellido_materno', 'apellidoMaterno'])
+    if (firstName && (paternal || maternal)) {
+      const composed = [firstName, paternal, maternal].filter(Boolean).join(' ').trim()
+      if (composed) return composed
+    }
+
     const full = pickString(candidate, [
       'nombre_completo',
       'nombreCompleto',
@@ -58,15 +69,6 @@ function extractName(payload: unknown): string {
       return `${full} ${apellidos}`.trim()
     }
     if (full) return full
-
-    // Formato RENIEC/Decolecta: first_name + first_last_name + second_last_name.
-    const firstName = pickString(candidate, ['first_name'])
-    if (firstName) {
-      const paternal = pickString(candidate, ['first_last_name', 'apellido_paterno'])
-      const maternal = pickString(candidate, ['second_last_name', 'apellido_materno'])
-      const composed = [firstName, paternal, maternal].filter(Boolean).join(' ').trim()
-      if (composed) return composed
-    }
   }
   return ''
 }
