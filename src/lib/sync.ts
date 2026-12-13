@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { db } from './db'
+import { db, mergeDefaults } from './db'
+import { createDefaultSettings } from './settings-defaults'
 import type { Settings, SyncMeta } from './types'
 import { clientFromSettings, ensureCloudShop } from './supabase'
 
@@ -42,15 +43,23 @@ function sanitizeSettings(settings: Settings): Settings {
   return clone
 }
 
-async function pushChanges(client: SupabaseClient, shopId: string, meta: SyncMeta | undefined): Promise<{ pushed: number; maxAt: string | null }> {
+async function pushChanges(
+  client: SupabaseClient,
+  shopId: string,
+  meta: SyncMeta | undefined,
+): Promise<{ pushed: number; maxAt: string | null; settingsAt: string | null }> {
   let pushed = 0
   let maxAt: string | null = null
+  let settingsAt: string | null = null
   const since = meta?.lastPushedAt ? Date.parse(meta.lastPushedAt) : null
 
   for (const { entity, table } of ENTITIES) {
     const rows = (await (db[table] as unknown as { toArray: () => Promise<Row[]> }).toArray()) as Row[]
     const dirty = rows.filter((row) => {
       if (!row?.updatedAt) return false
+      // Settings se sube solo cuando hubo una edición local real. Así una
+      // migración de defaults o un pull remoto no pisa el branding de otro PC.
+      if (entity === 'settings') return Boolean(meta?.settingsDirty)
       const ts = Date.parse(row.updatedAt)
       if (!Number.isFinite(ts)) return false
       return since == null || ts > since
@@ -61,6 +70,9 @@ async function pushChanges(client: SupabaseClient, shopId: string, meta: SyncMet
       const data = entity === 'settings' && row.id === 'app' ? sanitizeSettings(row as unknown as Settings) : row
       const at = row.updatedAt
       if (!maxAt || Date.parse(at) > Date.parse(maxAt)) maxAt = at
+      if (entity === 'settings' && row.id === 'app') {
+        if (!settingsAt || Date.parse(at) > Date.parse(settingsAt)) settingsAt = at
+      }
       return {
         shop_id: shopId,
         entity,
@@ -80,7 +92,7 @@ async function pushChanges(client: SupabaseClient, shopId: string, meta: SyncMet
       pushed += chunk.length
     }
   }
-  return { pushed, maxAt }
+  return { pushed, maxAt, settingsAt }
 }
 
 async function pullChanges(
@@ -132,8 +144,12 @@ async function pullChanges(
       }
       const local = await table.get(remote.row_id)
       const localTs = local?.updatedAt ? Date.parse(local.updatedAt) : 0
+      const isSettings = target.entity === 'settings'
 
-      if (local && localTs > remoteTs + 1) {
+      // Settings es un documento único de configuración. Si no hay una edición
+      // local pendiente, la nube manda: así branding/tema/marcas se aplican
+      // aunque el reloj o una migración local tengan un updatedAt más nuevo.
+      if (!isSettings && local && localTs > remoteTs + 1) {
         conflicts += 1
         continue
       }
@@ -144,9 +160,13 @@ async function pullChanges(
         updatedAt: remoteIso,
         deleted: Boolean(remote.deleted || (remote.data as unknown as Row)?.deleted),
       }
-      if (target.entity === 'settings') {
+      if (isSettings) {
         const localSupabase = localSettings?.integrations?.supabase
-        const incomingSettings = incoming as unknown as Settings
+        const incomingSettings = mergeDefaults(
+          incoming as unknown as Settings,
+          createDefaultSettings(),
+        ) as Settings
+        incomingSettings.updatedAt = remoteIso
         incomingSettings.integrations = {
           ...incomingSettings.integrations,
           supabase: localSupabase || incomingSettings.integrations.supabase,
@@ -161,6 +181,43 @@ async function pullChanges(
     if (last) cursor = last
     maxAt = last || maxAt
     if (rows.length < 400) break
+  }
+
+  // La configuración se consulta siempre, incluso si el cursor ya pasó su
+  // timestamp. Esto recupera brandings que quedaron bloqueados por un LWW
+  // viejo y evita esperar a que el otro equipo vuelva a guardar.
+  const { data: settingsRows, error: settingsError } = await client
+    .from('sync_rows')
+    .select('entity,row_id,updated_at,deleted,data')
+    .eq('shop_id', shopId)
+    .eq('entity', 'settings')
+    .eq('row_id', 'app')
+    .limit(1)
+  if (settingsError) throw new Error(`Error al descargar configuración: ${settingsError.message}`)
+
+  const remoteSettings = settingsRows?.[0]
+  if (remoteSettings && remoteSettings.data && typeof remoteSettings.data === 'object') {
+    const remoteDate = new Date(remoteSettings.updated_at)
+    if (!Number.isNaN(remoteDate.getTime())) {
+      const remoteIso = remoteDate.toISOString()
+      const local = await db.settings.get('app')
+      if (!local || local.updatedAt !== remoteIso) {
+        const localSupabase = localSettings?.integrations?.supabase
+        const incomingSettings = mergeDefaults(
+          remoteSettings.data as unknown as Settings,
+          createDefaultSettings(),
+        ) as Settings
+        incomingSettings.id = 'app'
+        incomingSettings.updatedAt = remoteIso
+        incomingSettings.integrations = {
+          ...incomingSettings.integrations,
+          supabase: localSupabase || incomingSettings.integrations.supabase,
+        }
+        await db.settings.put(incomingSettings)
+        applied += 1
+      }
+      if (Date.parse(remoteIso) > Date.parse(maxAt || '1970-01-01T00:00:00.000Z')) maxAt = remoteIso
+    }
   }
 
   return { applied, conflicts, maxAt }
@@ -196,6 +253,11 @@ export async function runSync(settings: Settings): Promise<SyncResult> {
     // Subir primero evita que la descarga pise cambios locales recientes.
     const push = await pushChanges(client, shopId, meta)
     const pull = await pullChanges(client, shopId, meta, fresh)
+    const currentSettings = await db.settings.get('app')
+    const settingsStillDirty =
+      Boolean(meta?.settingsDirty) &&
+      Boolean(push.settingsAt) &&
+      currentSettings?.updatedAt !== push.settingsAt
 
     const lastPushedAt = [meta?.lastPushedAt, push.maxAt, pull.maxAt]
       .filter(Boolean)
@@ -209,6 +271,7 @@ export async function runSync(settings: Settings): Promise<SyncResult> {
       lastPulledAt: pull.maxAt ? new Date(pull.maxAt).toISOString() : meta?.lastPulledAt || null,
       lastSyncAt: now,
       lastError: null,
+      settingsDirty: settingsStillDirty,
     })
 
     return {
@@ -253,5 +316,6 @@ export async function resetSyncCursor(): Promise<void> {
     lastPushedAt: null,
     lastSyncAt: null,
     lastError: null,
+    settingsDirty: true,
   })
 }

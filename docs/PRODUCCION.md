@@ -62,6 +62,7 @@ El script crea tablas, índices, RLS y las funciones:
 - `get_or_create_shop(...)`: vincula la cuenta con su taller.
 - `public_track(token)`: devuelve solo el estado público del servicio para el QR del cliente.
 - `claim_folio(...)`: reserva un correlativo atómico por taller para evitar que dos navegadores usen el mismo número.
+- `sync_rows_lww_guard()`: trigger que ignora actualizaciones atrasadas y evita que un navegador con datos viejos pise el branding nuevo.
 
 También agrega `sync_rows` a la publicación Realtime. **Si ya tenías el esquema ejecutado**, vuelve a ejecutar `schema.sql` completo: es idempotente y actualiza las funciones/tablas nuevas.
 
@@ -96,7 +97,9 @@ En la app:
 
 La configuración de Supabase **no se sincroniza** (por seguridad). En un segundo dispositivo debes volver a pegar URL y anon key, e iniciar sesión con la misma cuenta. El resto de datos sí se descarga.
 
-> **Tiempo real:** Realtime avisa a los demás navegadores cuando cambia `sync_rows`; además hay polling cada 10 s y un push inmediato al detectar un cambio local. Los cambios de color/configuración y las órdenes nuevas deben verse en segundos.
+> **Tiempo real:** Realtime Broadcast avisa a los demás navegadores después de cada push; además hay polling cada 5 s, sincronización al volver a la pestaña y push inmediato al detectar un cambio local. Los cambios de color/configuración y las órdenes nuevas deben verse en segundos.
+>
+> **Branding:** si un equipo tiene una edición local pendiente, la sube antes de aplicar la nube. Si no hay edición pendiente, la configuración de la nube manda. El trigger `sync_rows_lww_guard` evita que un equipo con datos atrasados pise un cambio más nuevo.
 >
 > **Correlativos:** al crear una orden o venta con nube conectada, la app reserva el número con `claim_folio` en Supabase. Dos navegadores ya no reciben el mismo folio. Si no hay conexión, se usa el contador local y existe riesgo de duplicado si dos equipos crean órdenes offline al mismo tiempo.
 

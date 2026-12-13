@@ -138,6 +138,24 @@ drop policy if exists "sync_rows_delete_member" on public.sync_rows;
 create policy "sync_rows_delete_member" on public.sync_rows
   for delete using (public.is_shop_member(shop_id));
 
+-- LWW defensivo en el servidor: un upsert atrasado no pisa una fila más nueva.
+create or replace function public.sync_rows_lww_guard()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.updated_at <= old.updated_at then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists sync_rows_lww on public.sync_rows;
+create trigger sync_rows_lww
+  before update on public.sync_rows
+  for each row execute function public.sync_rows_lww_guard();
+
 -- ----------------------------------------------------------------------------
 -- 4. Emparejamiento del taller
 --    Cada cuenta de Supabase (email/contraseña) puede ser dueña de un taller.

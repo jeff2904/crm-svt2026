@@ -153,6 +153,10 @@ function BusinessSection() {
   const { saving, save } = useSectionSave()
   const [business, setBusiness] = useState(() => ({ ...settings.business }))
 
+  useEffect(() => {
+    setBusiness({ ...settings.business })
+  }, [settings.updatedAt])
+
   const set = (patch: Partial<typeof business>) => setBusiness((prev) => ({ ...prev, ...patch }))
 
   return (
@@ -216,6 +220,11 @@ function BrandSection() {
   const [brand, setBrand] = useState(() => ({ ...settings.branding }))
   const logoRef = useRef<HTMLInputElement>(null)
   const sealRef = useRef<HTMLInputElement>(null)
+
+  // Si el branding llega por sync desde otro navegador, refresca el formulario.
+  useEffect(() => {
+    setBrand({ ...settings.branding })
+  }, [settings.updatedAt])
 
   const set = (patch: Partial<typeof brand>) => setBrand((prev) => ({ ...prev, ...patch }))
 
@@ -434,6 +443,15 @@ function OperationSection() {
   const [pricing, setPricing] = useState(() => ({ ...settings.pricing }))
   const [counters, setCounters] = useState(() => JSON.parse(JSON.stringify(settings.counters)) as Settings['counters'])
   const [holidayDraft, setHolidayDraft] = useState('')
+
+  // Refresca catálogos/alertas si otro navegador guardó cambios.
+  useEffect(() => {
+    const raw = JSON.parse(JSON.stringify(settings.operation)) as Settings['operation']
+    const defaults = createDefaultSettings().operation.alerts
+    setOperation({ ...raw, alerts: { ...defaults, ...(raw.alerts || {}) } })
+    setPricing({ ...settings.pricing })
+    setCounters(JSON.parse(JSON.stringify(settings.counters)) as Settings['counters'])
+  }, [settings.updatedAt])
 
   const set = (patch: Partial<typeof operation>) => setOperation((prev) => ({ ...prev, ...patch }))
   const setAlert = (patch: Partial<Settings['operation']['alerts']>) =>
@@ -1093,7 +1111,7 @@ function IntegrationsSection() {
           <div className="flex items-center justify-between gap-3 rounded-xl bg-canvas px-3 py-2.5">
             <div>
               <p className="text-[12px] font-semibold text-ink">Sincronización automática</p>
-              <p className="text-[11px] text-muted">Cada 10 segundos y por Realtime mientras la app esté abierta y con internet.</p>
+              <p className="text-[11px] text-muted">Cada 5 segundos y por Realtime/Broadcast mientras la app esté abierta y con internet.</p>
             </div>
             <Switch
               checked={supabase.autoSync}

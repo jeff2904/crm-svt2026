@@ -90,8 +90,9 @@ Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline
 4. Si Supabase está activo:
    - `push`: sube filas con `updatedAt > lastPushedAt` a `sync_rows`.
    - `pull`: baja `sync_rows` con `updated_at > lastPulledAt` y aplica por LWW.
-   - Se ejecuta al conectar, cada 10 s (autoSync), al recuperar conexión y casi al instante cuando hay un cambio local (`svt:changed`) o un evento Realtime de Supabase.
-- **Realtime** sobre `sync_rows` avisa a los demás navegadores; si no está disponible, el polling de 10 s actúa como respaldo.
+   - Se ejecuta al conectar, cada 5 s (autoSync), al recuperar conexión, al volver a la pestaña y casi al instante cuando hay un cambio local (`svt:changed`), un Broadcast de Supabase o un evento Realtime.
+- **Realtime Broadcast** avisa a los demás navegadores después de cada push; el polling de 5 s es el respaldo.
+- **Configuración:** los cambios locales de branding/tema/marcas se marcan como pendientes y se suben antes de aplicar la nube. Si no hay edición local pendiente, la nube manda, evitando que una migración o un reloj desfasado bloquee el branding.
 - **Correlativos en la nube**: antes de crear una orden/venta, la app reserva el folio con `claim_folio` en Supabase. Así dos navegadores no pueden usar el mismo número. Sin nube u offline se usa el contador local (con el riesgo propio del modo offline).
 5. Los correlativos (`EG`, `FG`, `EQ`, `V`) se consumen de forma atómica y son editables (prefijo, año, siguiente, dígitos).
 
@@ -292,6 +293,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 
 - `shops`, `shop_members`: taller y usuarios.
 - `sync_rows`: espejo genérico por `(shop_id, entity, row_id)`.
+- `sync_rows_lww_guard`: trigger que impide que un upsert atrasado pise una fila más nueva.
 - `shop_counters` + `claim_folio()`: contador atómico por taller para evitar correlativos duplicados.
 - Publicación Realtime de `sync_rows` para reflejar cambios entre navegadores.
 - `get_or_create_shop(uuid, text)`: empareja la cuenta con un taller.

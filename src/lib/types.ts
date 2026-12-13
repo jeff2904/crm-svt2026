@@ -418,6 +418,8 @@ export interface SyncMeta {
   lastPushedAt: ISODate | null
   lastSyncAt: ISODate | null
   lastError: string | null
+  /** Hay un cambio local de configuración pendiente de subir. */
+  settingsDirty?: boolean
 }
 
 export type EntityName =

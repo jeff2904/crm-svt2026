@@ -76,7 +76,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const replace = useCallback(async (next: Settings) => {
-    await db.settings.put({ ...next, id: 'app', updatedAt: new Date().toISOString() })
+    await db.transaction('rw', [db.settings, db.syncMeta], async () => {
+      await db.settings.put({ ...next, id: 'app', updatedAt: new Date().toISOString() })
+      const meta = (await db.syncMeta.get('state')) ?? {
+        id: 'state' as const,
+        lastPulledAt: null,
+        lastPushedAt: null,
+        lastSyncAt: null,
+        lastError: null,
+      }
+      await db.syncMeta.put({ ...meta, settingsDirty: true })
+    })
     notifyDataChange()
   }, [])
 

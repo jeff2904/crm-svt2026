@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../lib/db'
 import { runSync, type SyncResult } from '../lib/sync'
@@ -28,6 +29,19 @@ interface SyncContextValue {
 
 const SyncContext = createContext<SyncContextValue | null>(null)
 
+function getDeviceId(): string {
+  try {
+    const key = 'svt.deviceId'
+    const existing = localStorage.getItem(key)
+    if (existing) return existing
+    const created = crypto.randomUUID()
+    localStorage.setItem(key, created)
+    return created
+  } catch {
+    return 'device'
+  }
+}
+
 export function SyncProvider({ children }: { children: ReactNode }) {
   const { settings } = useSettings()
   const { status: authStatus } = useAuth()
@@ -40,6 +54,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const busy = useRef(false)
   const pending = useRef(false)
   const requestTimer = useRef<number | null>(null)
+  const syncChannel = useRef<RealtimeChannel | null>(null)
 
   const configured = Boolean(cfg.enabled && cfg.url.trim() && cfg.anonKey.trim())
 
@@ -66,6 +81,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     setError(null)
     try {
       const result = await runSync(settings)
+      if (result.pushed > 0) {
+        void syncChannel.current
+          ?.send({
+            type: 'broadcast',
+            event: 'sync',
+            payload: { from: getDeviceId(), at: result.at },
+          })
+          .catch(() => undefined)
+      }
       setLastResult(result)
       setStatus('idle')
       return result
@@ -125,8 +149,16 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     if (!configured || !allowed || !cfg.autoSync || !cfg.shopId) return
     const client = getSupabaseClient(cfg.url, cfg.anonKey)
     if (!client) return
+    const deviceId = getDeviceId()
     const channel = client
-      .channel(`svt-sync-${cfg.shopId}`)
+      .channel(`svt-sync-${cfg.shopId}`, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'sync' }, (message) => {
+        const from = (message.payload as { from?: string } | undefined)?.from
+        if (from && from !== deviceId) requestSync()
+      })
+      .subscribe()
+    const dbChannel = client
+      .channel(`svt-db-${cfg.shopId}`)
       .on(
         'postgres_changes',
         {
@@ -138,17 +170,34 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         () => requestSync(),
       )
       .subscribe()
+    syncChannel.current = channel
     return () => {
+      syncChannel.current = null
       void client.removeChannel(channel)
+      void client.removeChannel(dbChannel)
     }
   }, [configured, allowed, cfg.autoSync, cfg.url, cfg.anonKey, cfg.shopId, requestSync])
+
+  useEffect(() => {
+    if (!configured || !allowed || !cfg.autoSync) return
+    const onFocus = () => requestSync()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') requestSync()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [configured, allowed, cfg.autoSync, requestSync])
 
   useEffect(() => {
     if (!configured || !allowed || !cfg.autoSync) return
     const initial = setTimeout(() => void doSyncRef.current(), 2500)
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) void doSyncRef.current()
-    }, 10_000)
+    }, 5_000)
     return () => {
       clearTimeout(initial)
       clearInterval(interval)

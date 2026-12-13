@@ -67,8 +67,10 @@ export function ensureDatabase(): Promise<void> {
           dirty = true
         }
         if (dirty) {
-          merged.updatedAt = nowIso()
-          await db.settings.put(merged)
+          // Completar claves nuevas no debe simular una edición del usuario:
+          // si se actualiza updatedAt aquí, ese navegador gana el LWW y pisa
+          // cambios de branding hechos en otro equipo.
+          await db.settings.put({ ...merged, updatedAt: current.updatedAt || nowIso() })
         }
       }
       const meta = await db.syncMeta.get('state')
@@ -112,13 +114,21 @@ export async function getSettings(): Promise<Settings> {
 }
 
 export async function patchSettings(mutator: (draft: Settings) => void): Promise<Settings> {
-  const result = await db.transaction('rw', db.settings, async () => {
+  const result = await db.transaction('rw', [db.settings, db.syncMeta], async () => {
     const current = (await db.settings.get(SETTINGS_ID)) ?? createDefaultSettings()
     const draft = JSON.parse(JSON.stringify(current)) as Settings
     mutator(draft)
     draft.id = SETTINGS_ID
     draft.updatedAt = nowIso()
     await db.settings.put(draft)
+    const meta = (await db.syncMeta.get('state')) ?? {
+      id: 'state' as const,
+      lastPulledAt: null,
+      lastPushedAt: null,
+      lastSyncAt: null,
+      lastError: null,
+    }
+    await db.syncMeta.put({ ...meta, settingsDirty: true })
     return draft
   })
   notifyDataChange()
