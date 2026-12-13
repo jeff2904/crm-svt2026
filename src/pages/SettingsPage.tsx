@@ -807,7 +807,7 @@ function IntegrationsSection() {
 
       <SectionCard
         title="Sincronización en la nube (Supabase)"
-        description="Opcional. Une tu celular y PC con la misma cuenta; el sistema sigue funcionando offline."
+        description="Opcional. Sincroniza entre equipos y reserva correlativos en la nube para evitar duplicados."
         icon={sync.configured ? Cloud : CloudOff}
         action={
           <Badge tone={sync.configured ? 'success' : 'neutral'}>
@@ -824,6 +824,10 @@ function IntegrationsSection() {
               <li>Activa el proveedor Email en Authentication → Providers.</li>
               <li>Pega la URL del proyecto y la anon key, y pulsa Conectar.</li>
             </ol>
+            <p className="mt-1.5 text-[10.5px] leading-relaxed text-warn">
+              Si ya tenías Supabase, vuelve a ejecutar el SQL actualizado: agrega los correlativos atómicos y
+              Realtime.
+            </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <Button
                 size="xs"
@@ -983,7 +987,7 @@ function IntegrationsSection() {
           <div className="flex items-center justify-between gap-3 rounded-xl bg-canvas px-3 py-2.5">
             <div>
               <p className="text-[12px] font-semibold text-ink">Sincronización automática</p>
-              <p className="text-[11px] text-muted">Cada minuto mientras la app esté abierta y con internet.</p>
+              <p className="text-[11px] text-muted">Cada 10 segundos y por Realtime mientras la app esté abierta y con internet.</p>
             </div>
             <Switch
               checked={supabase.autoSync}

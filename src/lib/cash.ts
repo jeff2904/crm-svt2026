@@ -1,6 +1,6 @@
 import { db } from './db'
 import type { CashSession, PaymentMethod, Transaction, TransactionCategory } from './types'
-import { dateKey, nowIso, round2, todayKey, uuid } from './utils'
+import { dateKey, nowIso, notifyDataChange, round2, todayKey, uuid } from './utils'
 import { makeTransaction } from './ledger'
 
 export interface CashSummary {
@@ -35,6 +35,7 @@ export async function openCashSession(date: string, openingCash: number, notes =
       updatedAt: now,
     }
     await db.cashSessions.put(next)
+    notifyDataChange()
     return next
   }
   const session: CashSession = {
@@ -48,6 +49,7 @@ export async function openCashSession(date: string, openingCash: number, notes =
     updatedAt: now,
   }
   await db.cashSessions.put(session)
+  notifyDataChange()
   return session
 }
 
@@ -62,6 +64,7 @@ export async function closeCashSession(date: string, countedCash: number, notes 
       notes: notes || existing.notes,
       updatedAt: now,
     })
+    notifyDataChange()
     return
   }
   await db.cashSessions.put({
@@ -74,6 +77,7 @@ export async function closeCashSession(date: string, countedCash: number, notes 
     createdAt: now,
     updatedAt: now,
   })
+  notifyDataChange()
 }
 
 export async function addManualTransaction(input: {
@@ -96,6 +100,7 @@ export async function addManualTransaction(input: {
     date: input.date === todayKey() ? nowIso() : new Date(`${input.date}T12:00:00`).toISOString(),
   })
   await db.transactions.add(tx)
+  notifyDataChange()
   return tx
 }
 
@@ -103,6 +108,7 @@ export async function deleteTransaction(id: string): Promise<void> {
   const tx = await db.transactions.get(id)
   if (!tx) return
   await db.transactions.put({ ...tx, deleted: true, updatedAt: nowIso() })
+  notifyDataChange()
 }
 
 export function summarizeCash(

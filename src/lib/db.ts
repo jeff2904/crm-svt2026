@@ -12,7 +12,7 @@ import type {
   Transaction,
 } from './types'
 import { createDefaultSettings, SETTINGS_ID } from './settings-defaults'
-import { nowIso } from './utils'
+import { nowIso, notifyDataChange } from './utils'
 
 export { SETTINGS_ID }
 
@@ -112,7 +112,7 @@ export async function getSettings(): Promise<Settings> {
 }
 
 export async function patchSettings(mutator: (draft: Settings) => void): Promise<Settings> {
-  return db.transaction('rw', db.settings, async () => {
+  const result = await db.transaction('rw', db.settings, async () => {
     const current = (await db.settings.get(SETTINGS_ID)) ?? createDefaultSettings()
     const draft = JSON.parse(JSON.stringify(current)) as Settings
     mutator(draft)
@@ -121,6 +121,8 @@ export async function patchSettings(mutator: (draft: Settings) => void): Promise
     await db.settings.put(draft)
     return draft
   })
+  notifyDataChange()
+  return result
 }
 
 export type CounterKind = keyof Settings['counters']
@@ -171,6 +173,7 @@ export async function softDelete(table: 'clients' | 'equipment' | 'orders' | 'pr
   const row = await t.get(id)
   if (!row) return
   await t.put({ ...row, deleted: true, updatedAt: nowIso() })
+  notifyDataChange()
 }
 
 export async function resetLocalData(): Promise<void> {

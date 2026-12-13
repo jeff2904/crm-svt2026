@@ -55,11 +55,15 @@ Supabase se usa para:
    - `shops`
    - `shop_members`
    - `sync_rows`
+   - `shop_counters`
 
 El script crea tablas, índices, RLS y las funciones:
 
 - `get_or_create_shop(...)`: vincula la cuenta con su taller.
 - `public_track(token)`: devuelve solo el estado público del servicio para el QR del cliente.
+- `claim_folio(...)`: reserva un correlativo atómico por taller para evitar que dos navegadores usen el mismo número.
+
+También agrega `sync_rows` a la publicación Realtime. **Si ya tenías el esquema ejecutado**, vuelve a ejecutar `schema.sql` completo: es idempotente y actualiza las funciones/tablas nuevas.
 
 ### 1.3 Activar autenticación por correo
 
@@ -91,6 +95,10 @@ En la app:
 6. Pulsa **Sincronizar ahora** o espera la sincronización automática.
 
 La configuración de Supabase **no se sincroniza** (por seguridad). En un segundo dispositivo debes volver a pegar URL y anon key, e iniciar sesión con la misma cuenta. El resto de datos sí se descarga.
+
+> **Tiempo real:** Realtime avisa a los demás navegadores cuando cambia `sync_rows`; además hay polling cada 10 s y un push inmediato al detectar un cambio local. Los cambios de color/configuración y las órdenes nuevas deben verse en segundos.
+>
+> **Correlativos:** al crear una orden o venta con nube conectada, la app reserva el número con `claim_folio` en Supabase. Dos navegadores ya no reciben el mismo folio. Si no hay conexión, se usa el contador local y existe riesgo de duplicado si dos equipos crean órdenes offline al mismo tiempo.
 
 > La **cuenta local del sistema** (correo/contraseña inicial) es distinta de la **cuenta de Supabase**. La primera protege el acceso al dispositivo; la segunda solo se usa para sincronizar. Puedes usar el mismo correo, pero son contraseñas independientes.
 
@@ -450,6 +458,12 @@ server {
 - `La sincronización está desactivada`: activa el interruptor y guarda.
 - `Configura la URL y la anon key`: revisa las credenciales.
 - `El identificador de taller ya está en uso`: usa la cuenta correcta o crea otro proyecto.
+
+**Correlativos duplicados**
+- Vuelve a ejecutar `supabase/schema.sql`; debe existir `shop_counters` y la función `claim_folio`.
+- La app debe estar conectada a Supabase y con sesión iniciada al crear la orden.
+- Sin internet se usa el contador local: evita crear órdenes en dos equipos offline a la vez.
+- Los folios duplicados creados antes de esta corrección no se renumeran solos; revisa/elimina los de prueba manualmente.
 
 **La API no autocompleta**
 - Revisa longitud del documento, token, CORS y conexión.

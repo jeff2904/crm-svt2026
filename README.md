@@ -89,7 +89,9 @@ Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline
 4. Si Supabase está activo:
    - `push`: sube filas con `updatedAt > lastPushedAt` a `sync_rows`.
    - `pull`: baja `sync_rows` con `updated_at > lastPulledAt` y aplica por LWW.
-   - Se ejecuta al conectar, cada 60 s (autoSync) y al recuperar conexión.
+   - Se ejecuta al conectar, cada 10 s (autoSync), al recuperar conexión y casi al instante cuando hay un cambio local (`svt:changed`) o un evento Realtime de Supabase.
+- **Realtime** sobre `sync_rows` avisa a los demás navegadores; si no está disponible, el polling de 10 s actúa como respaldo.
+- **Correlativos en la nube**: antes de crear una orden/venta, la app reserva el folio con `claim_folio` en Supabase. Así dos navegadores no pueden usar el mismo número. Sin nube u offline se usa el contador local (con el riesgo propio del modo offline).
 5. Los correlativos (`EG`, `FG`, `EQ`, `V`) se consumen de forma atómica y son editables (prefijo, año, siguiente, dígitos).
 
 ### Acceso y seguridad
@@ -272,6 +274,8 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 
 - `shops`, `shop_members`: taller y usuarios.
 - `sync_rows`: espejo genérico por `(shop_id, entity, row_id)`.
+- `shop_counters` + `claim_folio()`: contador atómico por taller para evitar correlativos duplicados.
+- Publicación Realtime de `sync_rows` para reflejar cambios entre navegadores.
 - `get_or_create_shop(uuid, text)`: empareja la cuenta con un taller.
 - `public_track(text)`: consulta pública mínima para el QR del cliente.
 - RLS: solo miembros del taller acceden a sus filas; `public_track` es la única lectura anónima.
@@ -356,7 +360,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 
 ## 14. Limitaciones conocidas y siguientes pasos
 
-- **Sync LWW**: no hay resolución de conflictos campo a campo ni tiempo real; suficiente para un taller pequeño. Próximo paso: Realtime + bloqueo optimista.
+- **Sync LWW + Realtime**: resolución por `updatedAt`, sin merge campo a campo. Los correlativos se reservan en la nube cuando hay conexión; si dos dispositivos crean órdenes **offline** simultáneamente, el fallback local aún podría repetir folios. Para evitarlo por completo se necesitaría reservar bloques offline.
 - **Roles**: hay una cuenta local de administrador y bloqueo por inactividad, pero un solo nivel de permisos. Multiusuario con roles (técnico/ventas) requiere una fase adicional.
 - **Acceso local**: la contraseña y el código protegen el uso casual del dispositivo. Un atacante con acceso físico y DevTools puede manipular IndexedDB; para seguridad fuerte se requiere autenticación remota obligatoria.
 - **Impuestos**: los importes se tratan como precios finales; no se calcula IGV ni comprobantes electrónicos SUNAT. Se puede añadir una capa tributaria.

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, type ReactN
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, ensureDatabase, patchSettings } from '../lib/db'
 import type { Settings } from '../lib/types'
-import { contrastText, mixColor } from '../lib/utils'
+import { contrastText, mixColor, notifyDataChange } from '../lib/utils'
 import { setLinkSettings } from '../lib/links'
 
 interface SettingsContextValue {
@@ -77,6 +77,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const replace = useCallback(async (next: Settings) => {
     await db.settings.put({ ...next, id: 'app', updatedAt: new Date().toISOString() })
+    notifyDataChange()
   }, [])
 
   const value = useMemo<SettingsContextValue | null>(

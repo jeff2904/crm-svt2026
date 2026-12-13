@@ -20,7 +20,8 @@ import {
   Wrench,
 } from 'lucide-react'
 import type { Client, Order, Settings } from '../../lib/types'
-import { createIntake, createIntakeBatch, findEquipmentByCode, type BatchIntakeResult, type IntakeInput } from '../../lib/orders'
+import { createIntake, createIntakeBatch, findEquipmentByCode, type BatchIntakeResult, type IntakeFolioOptions, type IntakeInput } from '../../lib/orders'
+import { claimCloudFolio } from '../../lib/folio'
 import { db } from '../../lib/db'
 import { cn, copyText, formatDate, hasDesktopPointer, money } from '../../lib/utils'
 import { trackingMessage, equipmentUrl, trackingUrl } from '../../lib/links'
@@ -332,9 +333,21 @@ export default function RecepcionPage() {
     }
     setSubmitting(true)
     try {
+      if (settings.integrations.supabase.enabled && !navigator.onLine) {
+        toast.warning(
+          'Sin conexión',
+          'El correlativo se asigna localmente. No registres otra orden en otro equipo hasta sincronizar.',
+        )
+      }
       const inputs = items.map(toIntakeInput)
+      const folios: IntakeFolioOptions[] = []
+      for (const item of items) {
+        const orderFolio = await claimCloudFolio(settings, item.serviceType)
+        const equipmentFolio = item.equipmentId ? null : await claimCloudFolio(settings, 'EQ')
+        folios.push({ order: orderFolio, equipment: equipmentFolio })
+      }
       if (inputs.length === 1) {
-        const result = await createIntake(inputs[0])
+        const result = await createIntake(inputs[0], folios[0])
         setCreated({
           orders: [result.order],
           client: result.client,
@@ -344,7 +357,7 @@ export default function RecepcionPage() {
         })
         toast.success('Recepción registrada', `${result.order.folio} · ${result.order.equipmentCode}`)
       } else {
-        const result = await createIntakeBatch({ items: inputs })
+        const result = await createIntakeBatch({ items: inputs }, folios)
         setCreated(result)
         toast.success(
           `${result.orders.length} recepciones registradas`,

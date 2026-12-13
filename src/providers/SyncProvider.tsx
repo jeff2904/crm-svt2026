@@ -11,6 +11,7 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../lib/db'
 import { runSync, type SyncResult } from '../lib/sync'
+import { getSupabaseClient } from '../lib/supabase'
 import { useSettings } from './SettingsProvider'
 import { useAuth } from './AuthProvider'
 
@@ -37,6 +38,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [lastResult, setLastResult] = useState<SyncResult | null>(null)
   const busy = useRef(false)
+  const pending = useRef(false)
+  const requestTimer = useRef<number | null>(null)
 
   const configured = Boolean(cfg.enabled && cfg.url.trim() && cfg.anonKey.trim())
 
@@ -73,6 +76,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       return null
     } finally {
       busy.current = false
+      if (pending.current) {
+        pending.current = false
+        window.setTimeout(() => void doSyncRef.current(), 500)
+      }
     }
   }, [configured, allowed, settings])
 
@@ -80,6 +87,24 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     doSyncRef.current = doSync
   }, [doSync])
+
+  const requestSync = useCallback(() => {
+    if (!configured || !allowed || !cfg.autoSync) return
+    pending.current = true
+    if (requestTimer.current !== null) window.clearTimeout(requestTimer.current)
+    requestTimer.current = window.setTimeout(() => {
+      requestTimer.current = null
+      if (busy.current) return
+      pending.current = false
+      void doSyncRef.current()
+    }, 600)
+  }, [configured, allowed, cfg.autoSync])
+
+  useEffect(() => {
+    const onChange = () => requestSync()
+    window.addEventListener('svt:changed', onChange)
+    return () => window.removeEventListener('svt:changed', onChange)
+  }, [requestSync])
 
   useEffect(() => {
     if (!configured || !allowed) return
@@ -97,11 +122,33 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [configured, allowed])
 
   useEffect(() => {
+    if (!configured || !allowed || !cfg.autoSync || !cfg.shopId) return
+    const client = getSupabaseClient(cfg.url, cfg.anonKey)
+    if (!client) return
+    const channel = client
+      .channel(`svt-sync-${cfg.shopId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'sync_rows',
+          filter: `shop_id=eq.${cfg.shopId}`,
+        },
+        () => requestSync(),
+      )
+      .subscribe()
+    return () => {
+      void client.removeChannel(channel)
+    }
+  }, [configured, allowed, cfg.autoSync, cfg.url, cfg.anonKey, cfg.shopId, requestSync])
+
+  useEffect(() => {
     if (!configured || !allowed || !cfg.autoSync) return
     const initial = setTimeout(() => void doSyncRef.current(), 2500)
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) void doSyncRef.current()
-    }, 60_000)
+    }, 10_000)
     return () => {
       clearTimeout(initial)
       clearInterval(interval)

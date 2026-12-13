@@ -64,6 +64,55 @@ as $$
   );
 $$;
 
+-- Contadores atómicos por taller para evitar correlativos duplicados entre navegadores.
+create table if not exists public.shop_counters (
+  shop_id uuid not null references public.shops (id) on delete cascade,
+  kind text not null,
+  year integer not null,
+  next_number integer not null default 1 check (next_number >= 1),
+  primary key (shop_id, kind, year)
+);
+
+alter table public.shop_counters enable row level security;
+
+create or replace function public.claim_folio(
+  p_shop_id uuid,
+  p_kind text,
+  p_prefix text,
+  p_year integer default null,
+  p_padding integer default 4,
+  p_start integer default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_next integer;
+  v_year integer := coalesce(p_year, extract(year from now())::int);
+  v_prefix text := upper(coalesce(nullif(trim(p_prefix), ''), p_kind));
+  v_pad integer := greatest(1, least(8, coalesce(p_padding, 4)));
+begin
+  if not public.is_shop_member(p_shop_id) then
+    raise exception 'No autorizado';
+  end if;
+
+  insert into public.shop_counters (shop_id, kind, year, next_number)
+  values (p_shop_id, p_kind, v_year, greatest(1, coalesce(p_start, 1)))
+  on conflict (shop_id, kind, year)
+  do update set next_number = shop_counters.next_number + 1
+  returning next_number into v_next;
+
+  return jsonb_build_object(
+    'folio', v_prefix || '-' || v_year || '-' || lpad(v_next::text, v_pad, '0'),
+    'next', v_next + 1
+  );
+end;
+$$;
+
+grant execute on function public.claim_folio(uuid, text, text, integer, integer, integer) to authenticated;
+
 drop policy if exists "shops_select_member" on public.shops;
 create policy "shops_select_member" on public.shops
   for select using (public.is_shop_member(id));
@@ -203,9 +252,23 @@ $$;
 grant execute on function public.public_track(text) to anon, authenticated;
 
 -- ----------------------------------------------------------------------------
--- 6. Realtime opcional (puedes omitirlo si solo usas sincronización periódica)
+-- 6. Realtime para reflejar cambios entre navegadores casi al instante
 -- ----------------------------------------------------------------------------
--- alter publication supabase_realtime add table public.sync_rows;
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'sync_rows'
+  ) then
+    execute 'alter publication supabase_realtime add table public.sync_rows';
+  end if;
+exception
+  when undefined_object then
+    raise notice 'La publicación supabase_realtime no existe; activa Realtime en Supabase.';
+end;
+$$;
 
 -- ============================================================================
 -- Listo. En la app: Ajustes → Integraciones → Sincronización en la nube.

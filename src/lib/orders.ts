@@ -13,9 +13,23 @@ import type {
   Settings,
   Transaction,
 } from './types'
-import { normalizeDoc, nowIso, round2, uuid } from './utils'
+import { normalizeDoc, nowIso, notifyDataChange, round2, uuid } from './utils'
 import { paymentTransaction } from './ledger'
 import { suggestedQuoteTotal, warrantyDaysFor } from './order-math'
+import type { FolioClaim } from './folio'
+
+export interface IntakeFolioOptions {
+  order?: FolioClaim | null
+  equipment?: FolioClaim | null
+}
+
+function applyClaimedCounter(settings: Settings, kind: CounterKind, claim: FolioClaim | null | undefined): Settings {
+  if (!claim?.next) return settings
+  const counter = { ...settings.counters[kind] }
+  counter.year = new Date().getFullYear()
+  counter.next = Math.max(counter.next || 1, claim.next)
+  return { ...settings, counters: { ...settings.counters, [kind]: counter } }
+}
 
 function takeCounter(settings: Settings, kind: CounterKind): { folio: string; settings: Settings } {
   const counter = { ...settings.counters[kind] }
@@ -79,8 +93,8 @@ export interface IntakeResult {
   equipment: Equipment
 }
 
-export async function createIntake(input: IntakeInput): Promise<IntakeResult> {
-  return db.transaction(
+export async function createIntake(input: IntakeInput, folios?: IntakeFolioOptions): Promise<IntakeResult> {
+  const result = await db.transaction(
     'rw',
     [db.settings, db.clients, db.equipment, db.orders, db.transactions],
     async () => {
@@ -161,11 +175,18 @@ export async function createIntake(input: IntakeInput): Promise<IntakeResult> {
         }
         await db.equipment.put(equipment)
       } else {
-        const taken = takeCounter(settings, 'EQ')
-        settings = taken.settings
+        let code: string
+        if (folios?.equipment) {
+          code = folios.equipment.folio
+          settings = applyClaimedCounter(settings, 'EQ', folios.equipment)
+        } else {
+          const taken = takeCounter(settings, 'EQ')
+          settings = taken.settings
+          code = taken.folio
+        }
         equipment = {
           id: uuid(),
-          code: taken.folio,
+          code,
           clientId: client.id,
           type: input.equipment.type,
           brand: input.equipment.brand,
@@ -179,8 +200,15 @@ export async function createIntake(input: IntakeInput): Promise<IntakeResult> {
       }
 
       // ---------- Orden ----------
-      const orderTaken = takeCounter(settings, input.serviceType)
-      settings = orderTaken.settings
+      let orderFolio: string
+      if (folios?.order) {
+        orderFolio = folios.order.folio
+        settings = applyClaimedCounter(settings, input.serviceType, folios.order)
+      } else {
+        const orderTaken = takeCounter(settings, input.serviceType)
+        settings = orderTaken.settings
+        orderFolio = orderTaken.folio
+      }
       const fee = input.serviceType === 'EG' ? 0 : round2(Math.max(0, input.diagnosis.fee))
       const diagnosticPaid =
         input.serviceType === 'FG' && input.diagnosis.chargedAtIntake
@@ -193,7 +221,7 @@ export async function createIntake(input: IntakeInput): Promise<IntakeResult> {
       if (diagnosticPaid > 0) {
         const base: Order = {
           id: orderId,
-          folio: orderTaken.folio,
+          folio: orderFolio,
           type: input.serviceType,
           status: 'recibido',
           trackingToken: '',
@@ -253,7 +281,7 @@ export async function createIntake(input: IntakeInput): Promise<IntakeResult> {
 
       const order: Order = {
         id: orderId,
-        folio: orderTaken.folio,
+        folio: orderFolio,
         type: input.serviceType,
         status: 'recibido',
         trackingToken: uuid(),
@@ -310,6 +338,8 @@ export async function createIntake(input: IntakeInput): Promise<IntakeResult> {
       return { order, client, equipment }
     },
   )
+  notifyDataChange()
+  return result
 }
 
 export interface BatchIntakeInput {
@@ -386,8 +416,9 @@ async function createOrderForBatchItem(params: {
   batchCode: string
   batchIndex: number
   batchSize: number
+  folios?: IntakeFolioOptions
 }): Promise<{ order: Order; equipment: Equipment; settings: Settings }> {
-  const { client, input, now, batchId, batchCode, batchIndex, batchSize } = params
+  const { client, input, now, batchId, batchCode, batchIndex, batchSize, folios } = params
   let settings = params.settings
 
   let equipment: Equipment | undefined
@@ -418,11 +449,18 @@ async function createOrderForBatchItem(params: {
     }
     await db.equipment.put(equipment)
   } else {
-    const taken = takeCounter(settings, 'EQ')
-    settings = taken.settings
+    let code: string
+    if (folios?.equipment) {
+      code = folios.equipment.folio
+      settings = applyClaimedCounter(settings, 'EQ', folios.equipment)
+    } else {
+      const taken = takeCounter(settings, 'EQ')
+      settings = taken.settings
+      code = taken.folio
+    }
     equipment = {
       id: uuid(),
-      code: taken.folio,
+      code,
       clientId: client.id,
       type: input.equipment.type,
       brand: input.equipment.brand,
@@ -435,8 +473,15 @@ async function createOrderForBatchItem(params: {
     await db.equipment.add(equipment)
   }
 
-  const orderTaken = takeCounter(settings, input.serviceType)
-  settings = orderTaken.settings
+  let orderFolio: string
+  if (folios?.order) {
+    orderFolio = folios.order.folio
+    settings = applyClaimedCounter(settings, input.serviceType, folios.order)
+  } else {
+    const orderTaken = takeCounter(settings, input.serviceType)
+    settings = orderTaken.settings
+    orderFolio = orderTaken.folio
+  }
   const fee = input.serviceType === 'EG' ? 0 : round2(Math.max(0, input.diagnosis.fee))
   const diagnosticPaid =
     input.serviceType === 'FG' && input.diagnosis.chargedAtIntake
@@ -445,7 +490,7 @@ async function createOrderForBatchItem(params: {
 
   const order: Order = {
     id: uuid(),
-    folio: orderTaken.folio,
+    folio: orderFolio,
     type: input.serviceType,
     status: 'recibido',
     trackingToken: uuid(),
@@ -525,9 +570,9 @@ async function createOrderForBatchItem(params: {
  * Registra una visita con varios equipos. Crea una orden independiente por equipo
  * (con su propio folio, QR, estado y ticket) y las agrupa con batchId/batchCode.
  */
-export async function createIntakeBatch(input: BatchIntakeInput): Promise<BatchIntakeResult> {
+export async function createIntakeBatch(input: BatchIntakeInput, folios?: IntakeFolioOptions[]): Promise<BatchIntakeResult> {
   if (!input.items.length) throw new Error('Agrega al menos un equipo.')
-  return db.transaction(
+  const result = await db.transaction(
     'rw',
     [db.settings, db.clients, db.equipment, db.orders, db.transactions],
     async () => {
@@ -556,6 +601,7 @@ export async function createIntakeBatch(input: BatchIntakeInput): Promise<BatchI
           batchCode,
           batchIndex: index + 1,
           batchSize: input.items.length,
+          folios: folios?.[index],
         })
         settings = result.settings
         orders.push(result.order)
@@ -566,6 +612,8 @@ export async function createIntakeBatch(input: BatchIntakeInput): Promise<BatchI
       return { orders, client, equipment: equipmentList, batchId, batchCode }
     },
   )
+  notifyDataChange()
+  return result
 }
 
 export async function getOrder(id: string): Promise<Order | undefined> {

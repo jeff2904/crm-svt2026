@@ -494,3 +494,9 @@ export function hasDesktopPointer(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return true
   return window.matchMedia('(hover: hover) and (pointer: fine)').matches
 }
+
+/** Avisa al motor de sync que hubo un cambio local para subirlo cuanto antes. */
+export function notifyDataChange(): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new Event('svt:changed'))
+}

@@ -1,6 +1,6 @@
 import { db } from './db'
 import type { Client, DocType } from './types'
-import { normalizeDoc, nowIso, onlyDigits, uuid, isValidRuc } from './utils'
+import { normalizeDoc, nowIso, notifyDataChange, onlyDigits, uuid, isValidRuc } from './utils'
 
 export interface ClientInput {
   id?: string
@@ -50,6 +50,7 @@ export async function saveClient(input: ClientInput): Promise<Client> {
     updatedAt: now,
   }
   await db.clients.put(client)
+  notifyDataChange()
   return client
 }
 
@@ -57,6 +58,7 @@ export async function deleteClient(id: string): Promise<void> {
   const client = await db.clients.get(id)
   if (!client) return
   await db.clients.put({ ...client, deleted: true, updatedAt: nowIso() })
+  notifyDataChange()
 }
 
 export async function clientAggregates(clients: Client[]) {

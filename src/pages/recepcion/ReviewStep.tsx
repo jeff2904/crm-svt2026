@@ -87,6 +87,7 @@ export function ReviewStep({
   const [signing, setSigning] = useState(!form.signature)
   const accent = form.serviceType === 'EG' ? 'eg' : 'fg'
   const service = SERVICE_META[form.serviceType]
+  const cloudFolio = Boolean(settings.integrations.supabase.enabled && settings.integrations.supabase.shopId)
 
   return (
     <div className="space-y-4">
@@ -116,7 +117,7 @@ export function ReviewStep({
         <div className="text-right">
           <p className="text-[10px] font-bold uppercase tracking-wider text-faint">Correlativo</p>
           <p className="font-mono text-[14px] font-extrabold text-ink">
-            {batchTotal && batchTotal > 1 ? 'Al confirmar' : peekFolio(settings, form.serviceType)}
+            {batchTotal && batchTotal > 1 ? 'Al confirmar' : cloudFolio ? 'En la nube' : peekFolio(settings, form.serviceType)}
           </p>
         </div>
         <Button variant="secondary" size="sm" leftIcon={Pencil} onClick={() => onEdit(1)}>

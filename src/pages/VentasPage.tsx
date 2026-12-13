@@ -19,6 +19,7 @@ import {
 import { db } from '../lib/db'
 import type { PaymentMethod, Product, Sale, SaleItem, Settings } from '../lib/types'
 import { createSale } from '../lib/sales'
+import { claimCloudFolio } from '../lib/folio'
 import { formatDate, formatTime, money, round2, todayKey, uuid } from '../lib/utils'
 import { useSettings } from '../providers/SettingsProvider'
 import { usePrint } from '../providers/PrintProvider'
@@ -135,13 +136,20 @@ export default function VentasPage() {
     }
     setSaving(true)
     try {
+      if (settings.integrations.supabase.enabled && !navigator.onLine) {
+        toast.warning(
+          'Sin conexión',
+          'El correlativo de venta se asigna localmente. No vendas en otro equipo hasta sincronizar.',
+        )
+      }
+      const saleFolio = await claimCloudFolio(settings, 'V')
       const sale = await createSale({
         items: cart.map(({ stock: _stock, ...line }) => line),
         paymentMethod,
         clientId,
         clientName: clientName || undefined,
         note,
-      })
+      }, saleFolio)
       setLastSale(sale)
       setCart([])
       setNote('')

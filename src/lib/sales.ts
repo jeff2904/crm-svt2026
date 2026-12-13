@@ -1,8 +1,9 @@
 import { db, formatFolio, SETTINGS_ID } from './db'
 import { createDefaultSettings } from './settings-defaults'
 import type { Product, Sale, SaleItem, PaymentMethod, Settings } from './types'
-import { nowIso, round2, uuid } from './utils'
+import { nowIso, notifyDataChange, round2, uuid } from './utils'
 import { makeTransaction } from './ledger'
+import type { FolioClaim } from './folio'
 
 function takeSaleCounter(settings: Settings): { folio: string; settings: Settings } {
   const counter = { ...settings.counters.V }
@@ -26,7 +27,7 @@ export interface SaleInput {
   date?: string
 }
 
-export async function createSale(input: SaleInput): Promise<Sale> {
+export async function createSale(input: SaleInput, claimedFolio?: FolioClaim | null): Promise<Sale> {
   const items = input.items
     .filter((item) => item.name.trim() && item.qty > 0)
     .map((item) => ({
@@ -41,13 +42,22 @@ export async function createSale(input: SaleInput): Promise<Sale> {
   const cost = round2(items.reduce((acc, item) => acc + item.qty * item.unitCost, 0))
   if (total < 0) throw new Error('El total no puede ser negativo.')
 
-  return db.transaction('rw', [db.settings, db.sales, db.products, db.transactions], async () => {
+  const saleResult = await db.transaction('rw', [db.settings, db.sales, db.products, db.transactions], async () => {
     const settings = (await db.settings.get(SETTINGS_ID)) ?? createDefaultSettings()
     const taken = takeSaleCounter(settings)
+    let settingsNext = taken.settings
+    let saleFolio = taken.folio
+    if (claimedFolio) {
+      saleFolio = claimedFolio.folio
+      const counter = { ...settingsNext.counters.V }
+      counter.year = new Date().getFullYear()
+      counter.next = Math.max(counter.next || 1, claimedFolio.next)
+      settingsNext = { ...settingsNext, counters: { ...settingsNext.counters, V: counter } }
+    }
     const now = nowIso()
     const sale: Sale = {
       id: uuid(),
-      folio: taken.folio,
+      folio: saleFolio,
       date: input.date || now,
       items,
       total,
@@ -84,9 +94,11 @@ export async function createSale(input: SaleInput): Promise<Sale> {
         saleFolio: sale.folio,
       }),
     )
-    await db.settings.put({ ...taken.settings, updatedAt: now })
+    await db.settings.put({ ...settingsNext, updatedAt: now })
     return sale
   })
+  notifyDataChange()
+  return saleResult
 }
 
 export async function saveProduct(input: Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'deleted'> & { id?: string }): Promise<Product> {
@@ -113,6 +125,7 @@ export async function saveProduct(input: Omit<Product, 'id' | 'createdAt' | 'upd
     if (duplicate) throw new Error(`El SKU ${product.sku} ya existe.`)
   }
   await db.products.put(product)
+  notifyDataChange()
   return product
 }
 
@@ -125,12 +138,14 @@ export async function adjustStock(productId: string, delta: number, _note = ''):
     stock: next,
     updatedAt: nowIso(),
   })
+  notifyDataChange()
 }
 
 export async function deleteProduct(productId: string): Promise<void> {
   const product = await db.products.get(productId)
   if (!product) return
   await db.products.put({ ...product, deleted: true, updatedAt: nowIso() })
+  notifyDataChange()
 }
 
 export function productList(products: Product[]): Product[] {
