@@ -108,6 +108,14 @@ export interface Settings {
     paymentMethods: PaymentMethodConfig[]
     defaultWarrantyDays: number
     abandonmentDays: number
+    alerts: {
+      diagnosisBusinessDays: number
+      approvalBusinessDays: number
+      partBusinessDays: number
+      repairBusinessDays: number
+      readyBusinessDays: number
+      holidays: string[]
+    }
   }
   pricing: {
     diagnosticFee: number
@@ -308,6 +316,14 @@ export interface Order {
   batchCode?: string
   batchIndex?: number
   batchSize?: number
+  /** Último cambio de estado (para alertas por etapa). */
+  statusSince?: string
+  /** Revisión explícita de garantía (EG); no implica diagnóstico cobrado. */
+  reviewedAt?: string
+  /** Diagnóstico/cotización registrado (FG). */
+  diagnosedAt?: string
+  /** Motivo cuando el estado es "espera". */
+  waitReason?: 'approval' | 'part'
   statusHistory: OrderStatusEvent[]
   clientSignatureUrl: string | null
   clientSignedAt?: ISODate

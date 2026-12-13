@@ -38,6 +38,8 @@ import {
 import { db } from '../lib/db'
 import type { Order, OrderPayment, PartItem, PaymentMethod, Settings } from '../lib/types'
 import { CHECKLIST_ITEMS, ORDER_STATUS_FLOW, ORDER_STATUS_META, SERVICE_META } from '../lib/constants'
+import { orderAlerts } from '../lib/alerts'
+import { useNow } from '../lib/use-now'
 import {
   abandonmentInfo,
   daysInShop,
@@ -51,7 +53,7 @@ import {
   suggestedQuoteTotal,
   warrantyDaysFor,
 } from '../lib/order-math'
-import { addOrderPayment, deliverOrder, moveOrderStatus, registerLiquidation, removeOrderPayment, saveQuote, setDiagnosisDecision, updateOrderData, getOrder } from '../lib/orders'
+import { addOrderPayment, deliverOrder, markReviewed, moveOrderStatus, registerLiquidation, removeOrderPayment, saveQuote, setDiagnosisDecision, updateOrderData, getOrder } from '../lib/orders'
 import { deleteOrder } from '../lib/orders'
 import { formatDate, formatDateTime, formatDateOnly, formatTime, money, round2, uuid } from '../lib/utils'
 import { deliveryMessage, equipmentUrl, openWhatsApp, readyMessage, trackingMessage, trackingUrl } from '../lib/links'
@@ -73,6 +75,7 @@ export default function OrdenDetallePage() {
   const { id = '' } = useParams()
   const { settings } = useSettings()
   const navigate = useNavigate()
+  const now = useNow()
   const toast = useToast()
   const confirm = useConfirm()
   const { openPrint } = usePrint()
@@ -116,6 +119,7 @@ export default function OrdenDetallePage() {
   }, [order?.id, order?.workPerformed, order?.repairTechnician])
 
   const abandonment = order ? abandonmentInfo(order, settings) : null
+  const alerts = order ? orderAlerts(order, settings, now) : []
 
   const whatsappText = useMemo(() => {
     if (!order) return ''
@@ -214,10 +218,16 @@ export default function OrdenDetallePage() {
       toast.success('Trabajo técnico guardado', 'Quedó registrado en el historial del equipo.')
     })
 
-  const changeStatus = (status: Order['status']) =>
-    run(`status-${status}`, async () => {
-      await moveOrderStatus(order.id, status)
+  const changeStatus = (status: Order['status'], waitReason?: Order['waitReason']) =>
+    run(`status-${status}-${waitReason || ''}`, async () => {
+      await moveOrderStatus(order.id, status, undefined, waitReason)
       toast.success('Estado actualizado', ORDER_STATUS_META[status].label)
+    })
+
+  const reviewGuarantee = () =>
+    run('review-guarantee', async () => {
+      await markReviewed(order.id)
+      toast.success('Revisión registrada', 'La alerta de revisión inicial quedó cerrada.')
     })
 
   const rejectRepair = async (decision: 'rejected' | 'irreparable') => {
@@ -337,6 +347,34 @@ export default function OrdenDetallePage() {
           </Button>
         </div>
       )}
+
+      {!closed &&
+        alerts
+          .filter((alert) => alert.kind !== 'abandonment')
+          .map((alert) => (
+            <div
+              key={alert.kind}
+              className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3"
+            >
+              <TriangleAlert className="h-5 w-5 shrink-0 text-danger" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12.5px] font-bold text-danger">
+                  {alert.label} · {alert.days} días hábiles (plazo {alert.limit})
+                </p>
+                <p className="text-[11.5px] text-muted">{alert.message}</p>
+              </div>
+              {alert.kind === 'diagnosis' &&
+                (order.type === 'EG' ? (
+                  <Button variant="secondary" size="sm" loading={busy === 'review-guarantee'} onClick={reviewGuarantee}>
+                    Marcar revisado
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" onClick={() => setQuoteOpen(true)}>
+                    Registrar diagnóstico
+                  </Button>
+                ))}
+            </div>
+          ))}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">
@@ -837,8 +875,9 @@ export default function OrdenDetallePage() {
                 <StatusActions
                   order={order}
                   busy={busy}
-                  onChange={(status) => void changeStatus(status)}
+                  onChange={(status, waitReason) => void changeStatus(status, waitReason)}
                   onDeliver={() => setDeliveryOpen(true)}
+                  onReview={order.type === 'EG' ? reviewGuarantee : undefined}
                 />
               )}
 
@@ -1019,13 +1058,16 @@ function StatusActions({
   busy,
   onChange,
   onDeliver,
+  onReview,
 }: {
   order: Order
   busy: string | null
-  onChange: (status: Order['status']) => void
+  onChange: (status: Order['status'], waitReason?: Order['waitReason']) => void
   onDeliver: () => void
+  onReview?: () => void
 }) {
-  const options: Order['status'][] = ['recibido', 'diagnostico', 'espera', 'reparacion', 'listo']
+  const options: Order['status'][] = ['recibido', 'diagnostico', 'reparacion', 'listo']
+  const waitReason = order.waitReason || (order.type === 'FG' && order.diagnosis.decision === 'pending' ? 'approval' : 'part')
   return (
     <div className="space-y-2">
       <p className="text-[10.5px] font-bold uppercase tracking-wider text-faint">Cambiar estado</p>
@@ -1038,7 +1080,7 @@ function StatusActions({
               key={status}
               variant="secondary"
               size="xs"
-              loading={busy === `status-${status}`}
+              loading={busy === `status-${status}-`}
               onClick={() => onChange(status)}
               className="justify-start"
             >
@@ -1046,6 +1088,43 @@ function StatusActions({
             </Button>
           ))}
       </div>
+      <p className="pt-1 text-[10.5px] font-bold uppercase tracking-wider text-faint">Poner en espera</p>
+      <div className="grid grid-cols-2 gap-1.5">
+        <Button
+          variant={order.status === 'espera' && waitReason === 'approval' ? 'primary' : 'secondary'}
+          size="xs"
+          loading={busy === 'status-espera-approval'}
+          onClick={() => onChange('espera', 'approval')}
+          className="justify-start"
+        >
+          Aprobación
+        </Button>
+        <Button
+          variant={order.status === 'espera' && waitReason === 'part' ? 'primary' : 'secondary'}
+          size="xs"
+          loading={busy === 'status-espera-part'}
+          onClick={() => onChange('espera', 'part')}
+          className="justify-start"
+        >
+          Repuesto
+        </Button>
+      </div>
+      {order.status === 'espera' && (
+        <p className="text-[10.5px] text-muted">
+          Motivo actual: {waitReason === 'approval' ? 'esperando aprobación' : 'esperando repuesto'}.
+        </p>
+      )}
+      {onReview && order.type === 'EG' && !order.reviewedAt && (order.status === 'recibido' || order.status === 'diagnostico') && (
+        <Button
+          variant="secondary"
+          size="xs"
+          loading={busy === 'review-guarantee'}
+          onClick={onReview}
+          className="w-full justify-start"
+        >
+          Marcar revisado (EG)
+        </Button>
+      )}
     </div>
   )
 }

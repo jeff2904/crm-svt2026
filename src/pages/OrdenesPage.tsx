@@ -22,6 +22,8 @@ import { db } from '../lib/db'
 import type { Order, OrderStatus, ServiceType } from '../lib/types'
 import { ORDER_STATUS_META, SERVICE_META } from '../lib/constants'
 import { abandonmentInfo, daysInShop, orderBalance, orderCharge, orderPaid, orderTitle } from '../lib/order-math'
+import { ALERT_LABELS, alertPriority, orderAlerts, type AlertKind } from '../lib/alerts'
+import { useNow } from '../lib/use-now'
 import { formatDate, money, normalizeSearch, onlyDigits, round2, sum } from '../lib/utils'
 import { trackingMessage } from '../lib/links'
 import { useSettings } from '../providers/SettingsProvider'
@@ -44,12 +46,14 @@ const STATUS_OPTIONS: { value: OrderStatus | 'active' | 'all'; label: string }[]
 export default function OrdenesPage() {
   const { settings } = useSettings()
   const navigate = useNavigate()
+  const now = useNow()
   const [searchParams] = useSearchParams()
   const initialStatus = (searchParams.get('tab') as OrderStatus | null) || 'active'
   const [status, setStatus] = useState<OrderStatus | 'active' | 'all'>(initialStatus)
   const [type, setType] = useState<ServiceType | 'all'>('all')
   const [query, setQuery] = useState('')
   const [riskOnly, setRiskOnly] = useState(false)
+  const [alertFilter, setAlertFilter] = useState<AlertKind | 'all'>('all')
   const [sort, setSort] = useState<'recent' | 'oldest' | 'days'>('recent')
   const { openPrint } = usePrint()
 
@@ -74,6 +78,7 @@ export default function OrdenesPage() {
       }
       if (type !== 'all' && order.type !== type) return false
       if (riskOnly && !(abandonmentInfo(order, settings).level === 'over' && order.status !== 'entregado')) return false
+      if (alertFilter !== 'all' && !orderAlerts(order, settings, now).some((alert) => alert.kind === alertFilter)) return false
       if (q) {
         const haystack = normalizeSearch(
           [
@@ -97,7 +102,7 @@ export default function OrdenesPage() {
       if (sort === 'days') return daysInShop(b) - daysInShop(a)
       return b.createdAt.localeCompare(a.createdAt)
     })
-  }, [orders, status, type, riskOnly, query, sort, settings])
+  }, [orders, status, type, riskOnly, alertFilter, query, sort, settings, now])
 
   const printTicket = (order: Order) =>
     openPrint({
@@ -183,10 +188,23 @@ export default function OrdenesPage() {
           >
             <TriangleAlert className="h-3.5 w-3.5" /> Solo riesgo de abandono
           </button>
+          <Select
+            value={alertFilter}
+            onValueChange={(value) => setAlertFilter(value as AlertKind | 'all')}
+            options={[
+              { value: 'all', label: 'Todas las alertas' },
+              ...(Object.keys(ALERT_LABELS) as AlertKind[]).map((kind) => ({
+                value: kind,
+                label: ALERT_LABELS[kind],
+              })),
+            ]}
+            inputSize="sm"
+            className="h-8 w-60"
+          />
           <span className="inline-flex items-center gap-1.5 text-[11.5px] text-faint">
             <Filter className="h-3.5 w-3.5" /> {filtered.length} resultado(s)
           </span>
-          {(query || status !== 'active' || type !== 'all' || riskOnly) && (
+          {(query || status !== 'active' || type !== 'all' || riskOnly || alertFilter !== 'all') && (
             <button
               type="button"
               onClick={() => {
@@ -194,6 +212,7 @@ export default function OrdenesPage() {
                 setStatus('active')
                 setType('all')
                 setRiskOnly(false)
+                setAlertFilter('all')
               }}
               className="ml-auto text-[11.5px] font-semibold text-brand hover:underline"
             >
@@ -247,6 +266,9 @@ function OrderRow({
   const abandonment = abandonmentInfo(order, settings)
   const balance = orderBalance(order)
   const closed = order.status === 'entregado' || order.status === 'no_reparado'
+  const alerts = orderAlerts(order, settings)
+    .filter((alert) => alert.kind !== 'abandonment')
+    .sort((a, b) => alertPriority(a) - alertPriority(b) || b.days - a.days)
   return (
     <div
       onClick={onOpen}
@@ -300,11 +322,15 @@ function OrderRow({
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3 w-3" /> {daysInShop(order)} día(s) en taller
             </span>
-            {order.type === 'FG' && !closed && order.diagnosis.decision === 'pending' && (
-              <span className="inline-flex items-center gap-1 font-semibold text-fg">
-                <CircleAlert className="h-3 w-3" /> Diagnóstico pendiente
+            {alerts.slice(0, 2).map((alert) => (
+              <span
+                key={alert.kind}
+                className="inline-flex items-center gap-1 font-semibold text-danger"
+                title={alert.message}
+              >
+                <CircleAlert className="h-3 w-3" /> {alert.label}: {alert.days} día(s) hábiles
               </span>
-            )}
+            ))}
           </div>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">

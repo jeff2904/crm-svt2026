@@ -19,6 +19,44 @@ export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [
   { id: 'otro', label: 'Otro', enabled: true },
 ]
 
+/** Feriados nacionales iniciales. Son editables desde Ajustes → Operación. */
+export const DEFAULT_HOLIDAYS = [
+  // 2026
+  '2026-01-01',
+  '2026-04-02',
+  '2026-04-03',
+  '2026-05-01',
+  '2026-06-07',
+  '2026-06-29',
+  '2026-07-23',
+  '2026-07-28',
+  '2026-07-29',
+  '2026-08-06',
+  '2026-08-30',
+  '2026-10-08',
+  '2026-11-01',
+  '2026-12-08',
+  '2026-12-09',
+  '2026-12-25',
+  // 2027
+  '2027-01-01',
+  '2027-03-25',
+  '2027-03-26',
+  '2027-05-01',
+  '2027-06-07',
+  '2027-06-29',
+  '2027-07-23',
+  '2027-07-28',
+  '2027-07-29',
+  '2027-08-06',
+  '2027-08-30',
+  '2027-10-08',
+  '2027-11-01',
+  '2027-12-08',
+  '2027-12-09',
+  '2027-12-25',
+]
+
 export function createDefaultSettings(): Settings {
   const now = isoNow()
   const year = currentYear()
@@ -80,6 +118,14 @@ export function createDefaultSettings(): Settings {
       paymentMethods: DEFAULT_PAYMENT_METHODS.map((m) => ({ ...m })),
       defaultWarrantyDays: 30,
       abandonmentDays: 30,
+      alerts: {
+        diagnosisBusinessDays: 2,
+        approvalBusinessDays: 3,
+        partBusinessDays: 7,
+        repairBusinessDays: 3,
+        readyBusinessDays: 3,
+        holidays: [...DEFAULT_HOLIDAYS],
+      },
     },
     pricing: {
       diagnosticFee: 30,

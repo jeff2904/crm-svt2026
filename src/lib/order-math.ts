@@ -1,5 +1,6 @@
 import type { Order, PartItem, Settings } from './types'
 import { round2 } from './utils'
+import { calendarDaysBetween } from './business-days'
 
 export function partsPriceTotal(items: PartItem[]): number {
   return round2(items.reduce((acc, item) => acc + (Number(item.qty) || 0) * (Number(item.unitPrice) || 0), 0))
@@ -67,10 +68,7 @@ export function orderTitle(order: Order): string {
 }
 
 export function daysInShop(order: Order): number {
-  const end = order.deliveredAt ? new Date(order.deliveredAt) : new Date()
-  const start = new Date(order.createdAt)
-  const ms = end.getTime() - start.getTime()
-  return Math.max(0, Math.floor(ms / 86_400_000))
+  return calendarDaysBetween(order.createdAt, order.deliveredAt ?? new Date())
 }
 
 export interface AbandonmentInfo {

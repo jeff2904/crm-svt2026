@@ -6,7 +6,6 @@ import {
   ArrowUpRight,
   Boxes,
   CalendarDays,
-  CircleAlert,
   CircleCheck,
   ClipboardList,
   Clock,
@@ -22,7 +21,9 @@ import {
   Wrench,
 } from 'lucide-react'
 import { db } from '../lib/db'
-import { abandonmentInfo, daysInShop, orderBalance, orderTitle } from '../lib/order-math'
+import { ALERT_LABELS, alertPriority, orderAlerts, type AlertKind } from '../lib/alerts'
+import { orderBalance, orderTitle } from '../lib/order-math'
+import { useNow } from '../lib/use-now'
 import { buildPnl, dailySeries } from '../lib/reports'
 import { summarizeCash } from '../lib/cash'
 import { activeRows } from '../lib/db'
@@ -46,6 +47,7 @@ function greeting(): string {
 export default function DashboardPage() {
   const { settings } = useSettings()
   const navigate = useNavigate()
+  const now = useNow()
 
   const orders = useLiveQuery(async () => activeRows(await db.orders.toArray()), []) ?? []
   const transactions = useLiveQuery(async () => activeRows(await db.transactions.toArray()), []) ?? []
@@ -75,11 +77,22 @@ export default function DashboardPage() {
     [today, transactions, cashSession, settings.operation.paymentMethods],
   )
   const series = useMemo(() => dailySeries(transactions, orders, 7, today), [transactions, orders, today])
-  const risk = active
-    .map((order) => ({ order, info: abandonmentInfo(order, settings) }))
-    .filter((row) => row.info.level !== 'ok')
-    .sort((a, b) => b.info.days - a.info.days)
-  const pendingQuotes = active.filter((o) => o.type === 'FG' && o.diagnosis.decision === 'pending' && daysInShop(o) >= 2)
+  const alertRows = active
+    .map((order) => ({ order, alerts: orderAlerts(order, settings, now) }))
+    .filter((row) => row.alerts.length > 0)
+    .sort((a, b) => {
+      const priorityA = Math.min(...a.alerts.map(alertPriority))
+      const priorityB = Math.min(...b.alerts.map(alertPriority))
+      if (priorityA !== priorityB) return priorityA - priorityB
+      return Math.max(...b.alerts.map((alert) => alert.days)) - Math.max(...a.alerts.map((alert) => alert.days))
+    })
+  const alertCounts = alertRows.reduce<Record<AlertKind, number>>(
+    (acc, row) => {
+      for (const alert of row.alerts) acc[alert.kind] += 1
+      return acc
+    },
+    { diagnosis: 0, approval: 0, part: 0, repair: 0, ready: 0, abandonment: 0 },
+  )
   const lowStock = products.filter((p) => p.active && p.stock <= p.minStock)
   const receivables = round2(active.reduce((acc, o) => acc + Math.max(0, orderBalance(o)), 0))
   const recent = [...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6)
@@ -242,16 +255,16 @@ export default function DashboardPage() {
 
         <SectionCard
           title="Alertas del taller"
-          description="Abandono, diagnósticos y stock."
+          description="Diagnóstico, esperas, reparación, entrega y abandono."
           icon={TriangleAlert}
           action={
             <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[10.5px] font-bold text-danger">
-              {risk.length + pendingQuotes.length + lowStock.length}
+              {alertRows.length + lowStock.length}
             </span>
           }
           bodyClassName="space-y-2"
         >
-          {risk.length === 0 && pendingQuotes.length === 0 && lowStock.length === 0 ? (
+          {alertRows.length === 0 && lowStock.length === 0 ? (
             <div className="flex flex-col items-center py-6 text-center">
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-eg-soft text-eg">
                 <CircleCheck className="h-5 w-5" />
@@ -261,40 +274,49 @@ export default function DashboardPage() {
             </div>
           ) : (
             <>
-              {risk.slice(0, 3).map(({ order, info }) => (
-                <Link
-                  key={order.id}
-                  to={`/ordenes/${order.id}`}
-                  className={cn(
-                    'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors',
-                    info.level === 'over' ? 'border-danger/25 bg-danger-soft hover:border-danger/50' : 'border-warn/25 bg-warn-soft hover:border-warn/50',
-                  )}
-                >
-                  <TriangleAlert className={cn('h-4 w-4 shrink-0', info.level === 'over' ? 'text-danger' : 'text-warn')} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-semibold text-ink">
-                      {order.folio} · {order.client.name}
-                    </p>
-                    <p className="text-[10.5px] text-muted">
-                      {info.days} días en taller · {orderTitle(order)}
-                    </p>
-                  </div>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-faint" />
-                </Link>
-              ))}
-              {pendingQuotes.slice(0, 2).map((order) => (
-                <Link
-                  key={order.id}
-                  to={`/ordenes/${order.id}`}
-                  className="flex items-center gap-2.5 rounded-xl border border-fg/20 bg-fg-soft px-3 py-2.5 transition-colors hover:border-fg/40"
-                >
-                  <CircleAlert className="h-4 w-4 shrink-0 text-fg" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-semibold text-ink">{order.folio} · espera aprobación</p>
-                    <p className="text-[10.5px] text-muted">{daysInShop(order)} días · {orderTitle(order)}</p>
-                  </div>
-                </Link>
-              ))}
+              {alertRows.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pb-1">
+                  {(Object.keys(ALERT_LABELS) as AlertKind[])
+                    .filter((kind) => alertCounts[kind] > 0)
+                    .map((kind) => (
+                      <span
+                        key={kind}
+                        className="rounded-full bg-canvas px-2 py-0.5 text-[10px] font-semibold text-muted"
+                      >
+                        {ALERT_LABELS[kind]} {alertCounts[kind]}
+                      </span>
+                    ))}
+                </div>
+              )}
+              {alertRows.slice(0, 4).map(({ order, alerts }) => {
+                const alert = [...alerts].sort((a, b) => alertPriority(a) - alertPriority(b) || b.days - a.days)[0]
+                return (
+                  <Link
+                    key={order.id}
+                    to={`/ordenes/${order.id}`}
+                    className={cn(
+                      'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors',
+                      alert.severity === 'danger'
+                        ? 'border-danger/25 bg-danger-soft hover:border-danger/50'
+                        : 'border-warn/25 bg-warn-soft hover:border-warn/50',
+                    )}
+                  >
+                    <TriangleAlert className={cn('h-4 w-4 shrink-0', alert.severity === 'danger' ? 'text-danger' : 'text-warn')} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[12px] font-semibold text-ink">
+                        {order.folio} · {alert.label}
+                      </p>
+                      <p className="text-[10.5px] text-muted">
+                        {alert.kind === 'abandonment'
+                          ? `${alert.days} días calendario · plazo ${alert.limit}`
+                          : `${alert.days} días hábiles · plazo ${alert.limit}`}{' '}
+                        · {orderTitle(order)}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-faint" />
+                  </Link>
+                )
+              })}
               {lowStock.slice(0, 2).map((product) => (
                 <Link
                   key={product.id}

@@ -18,6 +18,7 @@ Sistema de gestión para talleres de reparación electrónica, **100 % local-fir
 | **Fase 6** | Sincronización Supabase (auth, multi-taller, RLS, espejo genérico, seguimiento público), SQL listo para ejecutar | ✅ Implementado — requiere proyecto Supabase del taller |
 | **Fase 7** | Login local profesional: cuenta de administrador, PBKDF2, código de recuperación, bloqueo por inactividad y gestión en Ajustes → Seguridad | ✅ Implementado |
 | **Fase 8** | Recepción múltiple por lote: varios equipos, una firma, órdenes/tickets/QR independientes y agrupación `batchId` | ✅ Implementado |
+| **Fase 9** | Alertas operativas por días hábiles: diagnóstico EG/FG, aprobación, repuesto, reparación, listo sin recoger y abandono calendario; feriados del Perú editables | ✅ Implementado |
 
 Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline** con service worker y flujos E2E ejecutados en navegador (capturas en [`docs/screens`](docs/screens)).
 
@@ -197,6 +198,23 @@ Cada orden conserva y muestra, por visita:
 
 Se consulta desde la ficha del equipo (`/e/:code`), desde el detalle de la orden (historial de servicios anteriores) y al escanear el QR en una nueva recepción, que muestra el último servicio y un enlace al historial completo. El trabajo realizado se imprime en el acta de entrega.
 
+### Alertas operativas por días hábiles
+
+Se calculan al vuelo en Panel, Órdenes y Detalle; no se guardan como filas aparte.
+
+- **Días hábiles:** lunes a viernes. Sábado, domingo y feriados no cuentan.
+- **Feriados:** lista inicial editable de feriados nacionales del Perú (2026–2027).
+- **Diagnóstico / revisión:** 2 días hábiles desde la recepción, para EG y FG.
+  - FG se cierra con diagnóstico/cotización; “revisado” sin cotización no lo cierra.
+  - EG se cierra con **Marcar revisado**.
+- **Esperando aprobación:** 3 días hábiles.
+- **Esperando repuesto:** 7 días hábiles.
+- **En reparación:** 3 días hábiles.
+- **Listo sin recoger:** 3 días hábiles.
+- **Abandono:** 30 días calendario.
+- Todos los plazos son configurables en **Ajustes → Operación → Alertas de atención**.
+- La alerta aparece **después** del plazo: con 2 días hábiles, salta al tercer día hábil.
+
 ---
 
 ## 7. QR de seguimiento, etiqueta y documentos
@@ -223,7 +241,7 @@ En **Ajustes**:
 
 - **Negocio**: nombre, eslogan, RUC, dirección, ciudad, teléfono, WhatsApp, correo, horario, responsable.
 - **Marca y tema**: color institucional, acento EG y FG, tema claro/oscuro/automático, logo, sello, monograma, visibilidad del logo.
-- **Operación**: ciudad, marcas, tiendas, tipos de equipo, accesorios, medios de pago, tarifas, garantía, abandono, correlativos.
+- **Operación**: ciudad, marcas, tiendas, tipos de equipo, accesorios, medios de pago, tarifas, garantía, abandono, alertas por días hábiles, feriados editables y correlativos.
 - **Documentos**: términos, acta, nota legal, garantía, abandono, firma, pie de página, formato inicial, QR/horario.
 - **Integraciones**: API DNI/RUC (apiperu, apisperu, Decolecta o URL personalizada/proxy) y Supabase.
 - **Datos**: respaldo JSON, restauración, CSV, almacenamiento, instalación PWA, borrado total.
@@ -298,6 +316,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 - **PWA offline**: carga inicial, service worker activo, recarga con red deshabilitada y app funcional (`docs/screens/79-pwa-offline.png`).
 - **Login local**: creación de administrador, código de recuperación, bloqueo por inactividad, desbloqueo, cierre de sesión, recuperación de contraseña y cambio de contraseña verificados en navegador.
 - **Recepción múltiple**: lote de 2 equipos (FG + EG), una firma, dos órdenes independientes con folios/QR/tickets propios y mismo `batchCode`, verificado en navegador (`docs/screens/111-batch-success.png`).
+- **Alertas operativas**: datos con antigüedad forzada para diagnóstico FG, revisión EG y espera de repuesto; Panel agrupado, detalle con acción, filtro en Órdenes y configuración de feriados verificados (`docs/screens/113-alerts-dashboard.png`, `docs/screens/114-alert-order-detail.png`, `docs/screens/115-alert-settings.png`, `docs/screens/116-alerts-orders-filter.png`). “Marcar revisado” cerró la alerta EG y cambió el estado a Diagnóstico.
 - **PWA + login offline**: recarga sin red con sesión activa y cuenta local (`docs/screens/109-auth-pwa-offline.png`).
 - **E2E** en navegador real (Chrome headless + CDP):
   - Recepción FG con búsqueda, QR, checklist, diagnóstico, firma y ticket.
@@ -333,6 +352,9 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 │   │   ├── db.ts                # Dexie, seed, correlativos
 │   │   ├── orders.ts            # intake, estados, pagos, entrega
 │   │   ├── order-math.ts        # cargos, saldos, reconocimiento
+│   │   ├── alerts.ts            # alertas por etapa y prioridad
+│   │   ├── business-days.ts     # días hábiles y feriados
+│   │   ├── use-now.ts           # refresco periódico de alertas
 │   │   ├── cash.ts / sales.ts   # caja, inventario y ventas
 │   │   ├── reports.ts           # P&L, series, top
 │   │   ├── backup.ts            # respaldo/restauración
@@ -380,6 +402,8 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 | Orden FG ![Orden](docs/screens/09-orden-detalle.png) | Reportes ![Reportes](docs/screens/22-reportes.png) |
 | Ticket 80 mm (print) ![Ticket](docs/screens/73-print-80.png) | Carta (print) ![Carta](docs/screens/72-print-letter.png) |
 | PWA offline ![Offline](docs/screens/79-pwa-offline.png) | Seguimiento móvil ![Seguimiento](docs/screens/65-seguimiento-mobile.png) |
+| Alertas del panel ![Alertas](docs/screens/113-alerts-dashboard.png) | Configuración de alertas ![Ajustes alertas](docs/screens/115-alert-settings.png) |
+| Detalle con alerta EG ![Alerta EG](docs/screens/114-alert-order-detail.png) | Filtro de alertas ![Filtro](docs/screens/116-alerts-orders-filter.png) |
 
 ---
 

@@ -322,6 +322,7 @@ export async function createIntake(input: IntakeInput, folios?: IntakeFolioOptio
         liquidation: null,
         workPerformed: '',
         repairTechnician: '',
+        statusSince: now,
         statusHistory: [{ status: 'recibido', at: now, note: 'Recepción registrada' }],
         clientSignatureUrl: input.clientSignatureUrl,
         clientSignedAt: input.clientSignatureUrl ? now : undefined,
@@ -535,6 +536,7 @@ async function createOrderForBatchItem(params: {
     batchCode,
     batchIndex,
     batchSize,
+    statusSince: now,
     statusHistory: [
       { status: 'recibido', at: now, note: `Recepción múltiple ${batchCode} (${batchIndex}/${batchSize})` },
     ],
@@ -630,19 +632,68 @@ function touchHistory(order: Order, status: Order['status'], note?: string): Ord
   return [...order.statusHistory, { status, at: nowIso(), note }]
 }
 
-export async function moveOrderStatus(orderId: string, status: Order['status'], note?: string): Promise<void> {
+export async function moveOrderStatus(
+  orderId: string,
+  status: Order['status'],
+  note?: string,
+  waitReason?: Order['waitReason'],
+): Promise<void> {
   if (status === 'entregado' || status === 'no_reparado') {
     throw new Error('Usa la acción de cierre o entrega para este estado.')
   }
   const order = await db.orders.get(orderId)
   if (!order) throw new Error('Orden no encontrada')
-  if (order.status === status) return
+  if (order.status === status) {
+    if (status === 'espera' && waitReason && waitReason !== order.waitReason) {
+      const now = nowIso()
+      await db.orders.put({
+        ...order,
+        waitReason,
+        statusSince: now,
+        statusHistory: touchHistory(
+          order,
+          'espera',
+          waitReason === 'approval' ? 'En espera de aprobación del cliente' : 'En espera de repuesto',
+        ),
+        updatedAt: now,
+      })
+      notifyDataChange()
+    }
+    return
+  }
+  const now = nowIso()
+  const reason = status === 'espera' ? waitReason || (order.type === 'FG' && order.diagnosis.decision === 'pending' ? 'approval' : 'part') : undefined
   await db.orders.put({
     ...order,
     status,
+    statusSince: now,
+    waitReason: reason,
     statusHistory: touchHistory(order, status, note),
-    updatedAt: nowIso(),
+    updatedAt: now,
   })
+  notifyDataChange()
+}
+
+/** Marca la revisión inicial de una orden EG (o de garantía) sin diagnóstico cobrado. */
+export async function markReviewed(orderId: string): Promise<void> {
+  const order = await db.orders.get(orderId)
+  if (!order) throw new Error('Orden no encontrada')
+  if (order.type !== 'EG') throw new Error('En FG registra el diagnóstico/cotización.')
+  const now = nowIso()
+  const nextStatus: Order['status'] = order.status === 'recibido' ? 'diagnostico' : order.status
+  await db.orders.put({
+    ...order,
+    status: nextStatus,
+    statusSince: nextStatus === order.status ? order.statusSince ?? now : now,
+    reviewedAt: order.reviewedAt ?? now,
+    waitReason: nextStatus === 'espera' ? order.waitReason : undefined,
+    statusHistory:
+      nextStatus === order.status
+        ? order.statusHistory
+        : touchHistory(order, nextStatus, 'Revisión inicial registrada'),
+    updatedAt: now,
+  })
+  notifyDataChange()
 }
 
 export async function updateOrderData(
@@ -657,6 +708,7 @@ export async function updateOrderData(
   const order = await db.orders.get(orderId)
   if (!order) throw new Error('Orden no encontrada')
   await db.orders.put({ ...order, ...patch, updatedAt: nowIso() })
+  notifyDataChange()
 }
 
 export async function saveQuote(orderId: string, quote: OrderQuote): Promise<void> {
@@ -677,7 +729,21 @@ export async function saveQuote(orderId: string, quote: OrderQuote): Promise<voi
     approvedAt: quote.approvedAt ?? order.quote.approvedAt,
   }
   if (!clean.agreedTotal) clean.agreedTotal = suggestedQuoteTotal(clean)
-  await db.orders.put({ ...order, quote: clean, updatedAt: nowIso() })
+  const now = nowIso()
+  const nextStatus: Order['status'] = order.status === 'recibido' ? 'diagnostico' : order.status
+  await db.orders.put({
+    ...order,
+    status: nextStatus,
+    statusSince: nextStatus === order.status ? order.statusSince ?? now : now,
+    quote: clean,
+    diagnosedAt: order.diagnosedAt ?? now,
+    statusHistory:
+      nextStatus === order.status
+        ? order.statusHistory
+        : touchHistory(order, nextStatus, 'Diagnóstico/cotización registrada'),
+    updatedAt: now,
+  })
+  notifyDataChange()
 }
 
 export async function setDiagnosisDecision(
@@ -697,8 +763,11 @@ export async function setDiagnosisDecision(
     await db.orders.put({
       ...order,
       status: nextStatus,
+      statusSince: now,
+      waitReason: undefined,
       diagnosis: { ...order.diagnosis, decision: 'accepted', decidedAt: now },
       quote: { ...order.quote, agreedTotal: agreed, approvedAt: order.quote.approvedAt ?? now },
+      diagnosedAt: order.diagnosedAt ?? now,
       statusHistory: touchHistory(
         order,
         nextStatus,
@@ -706,14 +775,18 @@ export async function setDiagnosisDecision(
       ),
       updatedAt: now,
     })
+    notifyDataChange()
     return
   }
 
   await db.orders.put({
     ...order,
     status: 'no_reparado',
+    statusSince: now,
+    waitReason: undefined,
     closedAt: order.closedAt ?? now,
     diagnosis: { ...order.diagnosis, decision, decidedAt: now },
+    diagnosedAt: order.diagnosedAt ?? now,
     statusHistory: touchHistory(
       order,
       'no_reparado',
@@ -724,6 +797,7 @@ export async function setDiagnosisDecision(
     ),
     updatedAt: now,
   })
+  notifyDataChange()
 }
 
 export async function addOrderPayment(
@@ -830,6 +904,8 @@ export async function deliverOrder(
       ...order,
       status: 'entregado',
       deliveredAt: now,
+      statusSince: now,
+      waitReason: undefined,
       closedAt: order.closedAt ?? now,
       deliveredTo: input.deliveredTo,
       deliverySignatureUrl: input.signatureUrl,
@@ -842,6 +918,7 @@ export async function deliverOrder(
       updatedAt: now,
     }
     await db.orders.put(next)
+    notifyDataChange()
   })
 }
 

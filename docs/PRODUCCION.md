@@ -12,7 +12,7 @@ Completa en **Ajustes**:
 
 - Negocio: nombre, RUC, dirección, teléfono, WhatsApp y horario.
 - Marca: logo, sello, colores EG/FG, tema.
-- Operación: marcas, tiendas, accesorios, medios de pago, diagnóstico, garantía y abandono.
+- Operación: marcas, tiendas, accesorios, medios de pago, diagnóstico, garantía, abandono y alertas por días hábiles (con feriados del Perú editables).
 - Correlativos: si vienes de papel/Excel, coloca el **siguiente número real** de cada serie (EG, FG, EQ, V).
 - Documentos: términos, acta, nota legal, garantía y abandono (revísalos con tu contador/abogado).
 - Descarga un **respaldo JSON** desde Ajustes → Datos antes de tocar producción.
@@ -410,6 +410,7 @@ server {
 - [ ] Colores EG/FG y tema definidos.
 - [ ] Correlativos ajustados al último número usado.
 - [ ] Diagnóstico, garantía y abandono configurados.
+- [ ] Plazos de alerta y feriados revisados (sábado/domingo no cuentan como hábiles).
 - [ ] Términos y nota legal revisados.
 - [ ] Medios de pago y catálogos cargados.
 - [ ] API DNI/RUC probada con documentos reales.

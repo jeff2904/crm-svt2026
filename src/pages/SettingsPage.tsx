@@ -426,11 +426,18 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 function OperationSection() {
   const { settings } = useSettings()
   const { saving, save } = useSectionSave()
-  const [operation, setOperation] = useState(() => JSON.parse(JSON.stringify(settings.operation)) as Settings['operation'])
+  const [operation, setOperation] = useState(() => {
+    const raw = JSON.parse(JSON.stringify(settings.operation)) as Settings['operation']
+    const defaults = createDefaultSettings().operation.alerts
+    return { ...raw, alerts: { ...defaults, ...(raw.alerts || {}) } }
+  })
   const [pricing, setPricing] = useState(() => ({ ...settings.pricing }))
   const [counters, setCounters] = useState(() => JSON.parse(JSON.stringify(settings.counters)) as Settings['counters'])
+  const [holidayDraft, setHolidayDraft] = useState('')
 
   const set = (patch: Partial<typeof operation>) => setOperation((prev) => ({ ...prev, ...patch }))
+  const setAlert = (patch: Partial<Settings['operation']['alerts']>) =>
+    setOperation((prev) => ({ ...prev, alerts: { ...prev.alerts, ...patch } }))
   const setCounter = (kind: keyof Settings['counters'], patch: Partial<CounterConfig>) =>
     setCounters((prev) => ({ ...prev, [kind]: { ...prev[kind], ...patch } }))
 
@@ -502,7 +509,56 @@ function OperationSection() {
               onChange={(e) => set({ defaultWarrantyDays: Number(e.target.value) || 0 })}
             />
           </Field>
-          <Field label="Alerta de abandono (días)" hint="A partir de este plazo se marca riesgo.">
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        title="Alertas de atención"
+        description="Plazos en días hábiles. Sábados, domingos y feriados no cuentan."
+        icon={CircleAlert}
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Días para diagnóstico" hint="Desde la recepción; EG y FG.">
+            <Input
+              type="number"
+              min={1}
+              value={operation.alerts.diagnosisBusinessDays}
+              onChange={(e) => setAlert({ diagnosisBusinessDays: Math.max(1, Number(e.target.value) || 2) })}
+            />
+          </Field>
+          <Field label="Días esperando aprobación">
+            <Input
+              type="number"
+              min={1}
+              value={operation.alerts.approvalBusinessDays}
+              onChange={(e) => setAlert({ approvalBusinessDays: Math.max(1, Number(e.target.value) || 3) })}
+            />
+          </Field>
+          <Field label="Días esperando repuesto">
+            <Input
+              type="number"
+              min={1}
+              value={operation.alerts.partBusinessDays}
+              onChange={(e) => setAlert({ partBusinessDays: Math.max(1, Number(e.target.value) || 7) })}
+            />
+          </Field>
+          <Field label="Días en reparación">
+            <Input
+              type="number"
+              min={1}
+              value={operation.alerts.repairBusinessDays}
+              onChange={(e) => setAlert({ repairBusinessDays: Math.max(1, Number(e.target.value) || 3) })}
+            />
+          </Field>
+          <Field label="Días listo sin recoger">
+            <Input
+              type="number"
+              min={1}
+              value={operation.alerts.readyBusinessDays}
+              onChange={(e) => setAlert({ readyBusinessDays: Math.max(1, Number(e.target.value) || 3) })}
+            />
+          </Field>
+          <Field label="Abandono (días calendario)" hint="No usa días hábiles.">
             <Input
               type="number"
               min={1}
@@ -511,6 +567,56 @@ function OperationSection() {
             />
           </Field>
         </div>
+
+        <div className="mt-4 rounded-xl border border-line p-3">
+          <p className="text-[12px] font-bold text-ink">Feriados y días no laborables</p>
+          <p className="mt-0.5 text-[11px] text-muted">
+            Se excluyen del conteo hábil. Lista inicial de feriados nacionales del Perú editable.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Input
+              type="date"
+              value={holidayDraft}
+              onChange={(e) => setHolidayDraft(e.target.value)}
+              className="h-9 w-44"
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (!holidayDraft) return
+                setAlert({ holidays: [...new Set([...operation.alerts.holidays, holidayDraft])].sort() })
+                setHolidayDraft('')
+              }}
+            >
+              Agregar fecha
+            </Button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {operation.alerts.holidays.length === 0 && <span className="text-[11px] text-faint">Sin feriados cargados.</span>}
+            {operation.alerts.holidays.map((date) => (
+              <button
+                key={date}
+                type="button"
+                onClick={() => setAlert({ holidays: operation.alerts.holidays.filter((item) => item !== date) })}
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-canvas px-2 py-1 font-mono text-[10.5px] text-muted transition-colors hover:border-danger/30 hover:text-danger"
+                title="Quitar fecha"
+              >
+                {formatDateOnly(date)} · ×
+              </button>
+            ))}
+          </div>
+        </div>
+        <SaveRow
+          saving={saving}
+          onSave={() =>
+            save((draft) => {
+              draft.operation = operation
+              draft.pricing = pricing
+              draft.counters = counters
+            }, 'Operación guardada')
+          }
+        />
       </SectionCard>
 
       <SectionCard title="Correlativos" description="Prefijo, año y numeración editable." icon={Sparkles}>
