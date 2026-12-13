@@ -19,6 +19,7 @@ Sistema de gestión para talleres de reparación electrónica, **100 % local-fir
 | **Fase 7** | Login local profesional: cuenta de administrador, PBKDF2, código de recuperación, bloqueo por inactividad y gestión en Ajustes → Seguridad | ✅ Implementado |
 | **Fase 8** | Recepción múltiple por lote: varios equipos, una firma, órdenes/tickets/QR independientes y agrupación `batchId` | ✅ Implementado |
 | **Fase 9** | Alertas operativas por días hábiles: diagnóstico EG/FG, aprobación, repuesto, reparación, listo sin recoger y abandono calendario; feriados del Perú editables | ✅ Implementado |
+| **Fase 10** | Temas por temporada: Navidad SVG, Año Nuevo, Fiestas Patrias, Semana Santa, aniversario configurable y verano amazónico; modo automático/manual, sin tocar tickets ni EG/FG | ✅ Implementado |
 
 Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline** con service worker y flujos E2E ejecutados en navegador (capturas en [`docs/screens`](docs/screens)).
 
@@ -241,13 +242,27 @@ Se calculan al vuelo en Panel, Órdenes y Detalle; no se guardan como filas apar
 En **Ajustes**:
 
 - **Negocio**: nombre, eslogan, RUC, dirección, ciudad, teléfono, WhatsApp, correo, horario, responsable.
-- **Marca y tema**: color institucional, acento EG y FG, tema claro/oscuro/automático, logo, sello, monograma, visibilidad del logo.
+- **Marca y tema**: color institucional, acento EG y FG, tema claro/oscuro/automático, logo, sello, monograma, visibilidad del logo y **tema por temporada**.
 - **Operación**: ciudad, marcas, tiendas, tipos de equipo, accesorios, medios de pago, tarifas, garantía, abandono, alertas por días hábiles, feriados editables y correlativos.
 - **Documentos**: términos, acta, nota legal, garantía, abandono, firma, pie de página, formato inicial, QR/horario.
 - **Integraciones**: API DNI/RUC (apiperu, apisperu, Decolecta o URL personalizada/proxy) y Supabase.
 - **Datos**: respaldo JSON, restauración, CSV, almacenamiento, instalación PWA, borrado total.
 
 La identidad se aplica al título del navegador, favicon dinámico (si hay logo), barra de tema, tickets y reportes. El **nombre de instalación PWA** del `manifest.webmanifest` es estático; para una marca blanca totalmente distinta se ajusta `vite.config.ts` y se genera un build por cliente (recomendado para licenciamiento).
+
+### Tema por temporada
+
+- **Navidad** (1–26 dic): SVG propio de bola/estrella, rojo y dorado.
+- **Año Nuevo** (27 dic–6 ene): Lucide `Sparkles`.
+- **Fiestas Patrias** (20–31 jul): Lucide `Flag`.
+- **Semana Santa**: Lucide `Church`, según Pascua.
+- **Aniversario del taller**: Lucide `PartyPopper`, fecha configurable.
+- **Verano amazónico** (7 ene–20 mar): Lucide `Sun`.
+- **Neutral**: sin adorno.
+
+Solo cambian acentos, chips y el adorno decorativo. No cambian botones, EG/FG, estados ni documentos. En **Ajustes → Marca y tema** se elige automático, manual o desactivado; el modo manual solo está disponible allí. El aniversario requiere fecha `MM-DD`.
+
+Los tickets, actas y PDFs se imprimen con el tema neutral. El adorno se oculta en `@media print` y nunca se usa en los documentos.
 
 ---
 
@@ -319,6 +334,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 - **Login local**: creación de administrador, código de recuperación, bloqueo por inactividad, desbloqueo, cierre de sesión, recuperación de contraseña y cambio de contraseña verificados en navegador.
 - **Recepción múltiple**: lote de 2 equipos (FG + EG), una firma, dos órdenes independientes con folios/QR/tickets propios y mismo `batchCode`, verificado en navegador (`docs/screens/111-batch-success.png`).
 - **Alertas operativas**: datos con antigüedad forzada para diagnóstico FG, revisión EG y espera de repuesto; Panel agrupado, detalle con acción, filtro en Órdenes y configuración de feriados verificados (`docs/screens/113-alerts-dashboard.png`, `docs/screens/114-alert-order-detail.png`, `docs/screens/115-alert-settings.png`, `docs/screens/116-alerts-orders-filter.png`). “Marcar revisado” cerró la alerta EG y cambió el estado a Diagnóstico.
+- **Temas por temporada**: resolución automática por fecha, Navidad con SVG propio, modo manual Fiestas Patrias con Lucide y configuración en Ajustes verificados en navegador (`docs/screens/117-season-dashboard.png`, `docs/screens/118-season-settings.png`, `docs/screens/119-season-fiestas.png`).
 - **PWA + login offline**: recarga sin red con sesión activa y cuenta local (`docs/screens/109-auth-pwa-offline.png`).
 - **E2E** en navegador real (Chrome headless + CDP):
   - Recepción FG con búsqueda, QR, checklist, diagnóstico, firma y ticket.
@@ -356,6 +372,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 │   │   ├── order-math.ts        # cargos, saldos, reconocimiento
 │   │   ├── alerts.ts            # alertas por etapa y prioridad
 │   │   ├── business-days.ts     # días hábiles y feriados
+│   │   ├── seasons.ts           # reglas, fechas y Pascua de temporadas
 │   │   ├── use-now.ts           # refresco periódico de alertas
 │   │   ├── cash.ts / sales.ts   # caja, inventario y ventas
 │   │   ├── reports.ts           # P&L, series, top
@@ -366,9 +383,11 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 │   │   ├── dni.ts               # APIs DNI/RUC
 │   │   ├── links.ts             # QR, WhatsApp, plantillas
 │   │   └── utils.ts             # fechas Lima, dinero, validaciones
-│   ├── providers/               # Settings, Auth, Sync, Print, toasts
+│   ├── providers/               # Settings, Auth, Sync, Print, Seasonal, toasts
 │   ├── components/
 │   │   ├── ui/                  # botones, campos, modales, firma, QR
+│   │   ├── season/              # adornos Lucide y SVG de Navidad
+│   │   ├── settings/            # sección de temporadas
 │   │   ├── auth/                # login, setup, recuperación, bloqueo
 │   │   ├── layout/AppShell.tsx  # sidebar, topbar, nav móvil
 │   │   ├── brand/Logo.tsx
@@ -406,6 +425,8 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 | PWA offline ![Offline](docs/screens/79-pwa-offline.png) | Seguimiento móvil ![Seguimiento](docs/screens/65-seguimiento-mobile.png) |
 | Alertas del panel ![Alertas](docs/screens/113-alerts-dashboard.png) | Configuración de alertas ![Ajustes alertas](docs/screens/115-alert-settings.png) |
 | Detalle con alerta EG ![Alerta EG](docs/screens/114-alert-order-detail.png) | Filtro de alertas ![Filtro](docs/screens/116-alerts-orders-filter.png) |
+| Navidad automática ![Temporada Navidad](docs/screens/117-season-dashboard.png) | Configuración de temporadas ![Temporadas](docs/screens/118-season-settings.png) |
+| Fiestas Patrias manual ![Fiestas](docs/screens/119-season-fiestas.png) | Login con temporada ![Login](docs/screens/120-season-login.png) |
 
 ---
 

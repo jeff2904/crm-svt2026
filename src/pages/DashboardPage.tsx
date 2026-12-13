@@ -24,6 +24,8 @@ import { db } from '../lib/db'
 import { ALERT_LABELS, alertPriority, orderAlerts, type AlertKind } from '../lib/alerts'
 import { orderBalance, orderTitle } from '../lib/order-math'
 import { useNow } from '../lib/use-now'
+import { useSeasonalTheme } from '../providers/SeasonalThemeProvider'
+import { SeasonChip, SeasonOrnament } from '../components/season/SeasonOrnament'
 import { buildPnl, dailySeries } from '../lib/reports'
 import { summarizeCash } from '../lib/cash'
 import { activeRows } from '../lib/db'
@@ -48,6 +50,7 @@ export default function DashboardPage() {
   const { settings } = useSettings()
   const navigate = useNavigate()
   const now = useNow()
+  const { season } = useSeasonalTheme()
 
   const orders = useLiveQuery(async () => activeRows(await db.orders.toArray()), []) ?? []
   const transactions = useLiveQuery(async () => activeRows(await db.transactions.toArray()), []) ?? []
@@ -105,17 +108,36 @@ export default function DashboardPage() {
 
   return (
     <div className="anim-fade-up">
-      <div className="relative mb-4 overflow-hidden rounded-3xl border border-line bg-surface p-5 sm:p-6">
+      <div
+        className={cn(
+          'relative mb-4 overflow-hidden rounded-3xl border bg-surface p-5 sm:p-6',
+          season.id === 'neutral' ? 'border-line' : 'border-season/25',
+        )}
+      >
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(135deg, color-mix(in oklab, var(--season-soft) 72%, transparent), transparent 58%)',
+          }}
+        />
         <div
           className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full opacity-70 blur-2xl"
-          style={{ background: 'color-mix(in oklab, var(--brand) 22%, transparent)' }}
+          style={{ background: 'color-mix(in oklab, var(--season-accent) 22%, transparent)' }}
         />
         <div className="pointer-events-none absolute -bottom-24 right-32 h-48 w-48 rounded-full bg-eg/10 blur-2xl" />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <SeasonOrnament
+          season={season}
+          className="absolute -bottom-10 right-1 h-40 w-40 text-season opacity-[0.13] sm:h-48 sm:w-48"
+        />
+        <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
-              <Sparkles className="h-3.5 w-3.5" /> Panel del taller
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
+                <Sparkles className="h-3.5 w-3.5" /> Panel del taller
+              </p>
+              <SeasonChip season={season} />
+            </div>
             <h1 className="mt-1.5 font-display text-[25px] font-extrabold leading-tight text-ink sm:text-[30px]">
               {greeting()}
               {technician ? `, ${technician}` : ''}.

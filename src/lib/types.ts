@@ -72,6 +72,22 @@ export interface SupabaseConfig {
   lastSyncAt?: string
 }
 
+export type SeasonId =
+  | 'neutral'
+  | 'navidad'
+  | 'ano-nuevo'
+  | 'fiestas-patrias'
+  | 'semana-santa'
+  | 'aniversario'
+  | 'verano'
+
+export interface SeasonalSettings {
+  mode: 'auto' | 'manual' | 'off'
+  manualSeasonId: SeasonId
+  anniversaryDate: string
+  enabledSeasons: SeasonId[]
+}
+
 export interface Settings {
   id: 'app'
   schemaVersion: number
@@ -98,6 +114,7 @@ export interface Settings {
     sealText: string
     showLogoOnTicket: boolean
     monogram: string
+    seasonal: SeasonalSettings
   }
   operation: {
     defaultCity: string

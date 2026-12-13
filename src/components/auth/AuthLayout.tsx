@@ -1,7 +1,9 @@
 import { useEffect, type ReactNode } from 'react'
 import { ChartNoAxesColumn, ShieldCheck, WifiOff, Wrench } from 'lucide-react'
 import { useSettings } from '../../providers/SettingsProvider'
+import { useSeasonalTheme } from '../../providers/SeasonalThemeProvider'
 import { Logo } from '../brand/Logo'
+import { SeasonChip, SeasonOrnament } from '../season/SeasonOrnament'
 
 export function AuthSplash() {
   return (
@@ -24,6 +26,7 @@ export function AuthLayout({
   badge?: string
 }) {
   const { settings } = useSettings()
+  const { season } = useSeasonalTheme()
   const brand = settings.branding.brandColor || '#4f46e5'
   const year = new Date().getFullYear()
 
@@ -53,6 +56,11 @@ export function AuthLayout({
           }}
         />
 
+        <SeasonOrnament
+          season={season}
+          className="absolute -bottom-16 -right-10 h-72 w-72 text-season opacity-[0.13]"
+        />
+
         <div className="relative z-10 flex items-center gap-3">
           <Logo size="md" />
           <div className="min-w-0">
@@ -62,9 +70,12 @@ export function AuthLayout({
         </div>
 
         <div className="relative z-10 my-auto max-w-[430px] py-12">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/70">
-            <ShieldCheck className="h-3.5 w-3.5" /> {badge}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/70">
+              <ShieldCheck className="h-3.5 w-3.5" /> {badge}
+            </span>
+            <SeasonChip season={season} dark />
+          </div>
           <h1 className="mt-5 font-display text-[38px] font-extrabold leading-[1.05] tracking-tight text-white xl:text-[44px]">
             Tu taller,
             <br />
@@ -112,6 +123,7 @@ export function AuthLayout({
           <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[10.5px] font-semibold text-muted">
             <WifiOff className="h-3 w-3 text-eg" /> Funciona sin internet
           </span>
+          <SeasonChip season={season} className="hidden sm:inline-flex" />
         </header>
 
         <div className="flex flex-1 items-center justify-center px-5 pb-10 sm:px-8">

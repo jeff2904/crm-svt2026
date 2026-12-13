@@ -4,6 +4,7 @@ import { ArrowLeft, RefreshCw, SearchX } from 'lucide-react'
 import { ToastProvider } from './components/ui/Toast'
 import { ConfirmProvider } from './components/ui/Modal'
 import { SettingsProvider } from './providers/SettingsProvider'
+import { SeasonalThemeProvider } from './providers/SeasonalThemeProvider'
 import { AuthProvider } from './providers/AuthProvider'
 import { SyncProvider } from './providers/SyncProvider'
 import { PrintProvider } from './providers/PrintProvider'
@@ -98,10 +99,11 @@ export default function App() {
       <ToastProvider>
         <ConfirmProvider>
           <SettingsProvider>
-            <AuthProvider>
-              <SyncProvider>
-                <PrintProvider>
-                  <Routes>
+            <SeasonalThemeProvider>
+              <AuthProvider>
+                <SyncProvider>
+                  <PrintProvider>
+                    <Routes>
                     <Route path="/s/:token" element={<SeguimientoPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/setup" element={<SetupPage />} />
@@ -126,7 +128,8 @@ export default function App() {
                   </Routes>
                 </PrintProvider>
               </SyncProvider>
-            </AuthProvider>
+              </AuthProvider>
+            </SeasonalThemeProvider>
           </SettingsProvider>
         </ConfirmProvider>
       </ToastProvider>

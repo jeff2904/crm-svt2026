@@ -87,6 +87,12 @@ export function createDefaultSettings(): Settings {
       sealText: 'SERVITEC R&J\nServicio Técnico Especializado',
       showLogoOnTicket: true,
       monogram: 'S',
+      seasonal: {
+        mode: 'auto',
+        manualSeasonId: 'neutral',
+        anniversaryDate: '',
+        enabledSeasons: ['navidad', 'ano-nuevo', 'fiestas-patrias', 'semana-santa', 'aniversario', 'verano'],
+      },
     },
     operation: {
       defaultCity: 'Iquitos',

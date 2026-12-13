@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es-PE" data-theme="light">
+<html lang="es-PE" data-theme="light" data-season="neutral">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -22,6 +22,8 @@
           var dark = mode === 'dark' || (mode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
           document.documentElement.dataset.mode = mode;
+          var season = localStorage.getItem('svt.season');
+          if (season && /^[a-z-]+$/.test(season)) document.documentElement.dataset.season = season;
         } catch (e) {}
       })();
     </script>

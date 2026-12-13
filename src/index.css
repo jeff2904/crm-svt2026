@@ -56,6 +56,108 @@
   color-scheme: dark;
 }
 
+/* ---------- Seasonal accents ---------- */
+:root,
+[data-season="neutral"] {
+  --season-accent: var(--brand);
+  --season-soft: var(--brand-soft);
+  --season-decor: var(--brand);
+}
+
+[data-season="navidad"] {
+  --season-accent: #b91c1c;
+  --season-soft: #fef2f2;
+  --season-decor: #d97706;
+}
+[data-season="ano-nuevo"] {
+  --season-accent: #b45309;
+  --season-soft: #fffbeb;
+  --season-decor: #78716c;
+}
+[data-season="fiestas-patrias"] {
+  --season-accent: #dc2626;
+  --season-soft: #fef2f2;
+  --season-decor: #9ca3af;
+}
+[data-season="semana-santa"] {
+  --season-accent: #6d28d9;
+  --season-soft: #f5f3ff;
+  --season-decor: #d97706;
+}
+[data-season="aniversario"] {
+  --season-accent: #ea580c;
+  --season-soft: #fff7ed;
+  --season-decor: #d97706;
+}
+[data-season="verano"] {
+  --season-accent: #0891b2;
+  --season-soft: #ecfeff;
+  --season-decor: #14b8a6;
+}
+
+html[data-theme="dark"][data-season="navidad"] {
+  --season-accent: #fca5a5;
+  --season-soft: #3f1d1d;
+  --season-decor: #fbbf24;
+}
+html[data-theme="dark"][data-season="ano-nuevo"] {
+  --season-accent: #fcd34d;
+  --season-soft: #2d2412;
+  --season-decor: #e5e7eb;
+}
+html[data-theme="dark"][data-season="fiestas-patrias"] {
+  --season-accent: #fca5a5;
+  --season-soft: #3f1d1d;
+  --season-decor: #d1d5db;
+}
+html[data-theme="dark"][data-season="semana-santa"] {
+  --season-accent: #c4b5fd;
+  --season-soft: #2e1065;
+  --season-decor: #fbbf24;
+}
+html[data-theme="dark"][data-season="aniversario"] {
+  --season-accent: #fdba74;
+  --season-soft: #431407;
+  --season-decor: #fbbf24;
+}
+html[data-theme="dark"][data-season="verano"] {
+  --season-accent: #67e8f9;
+  --season-soft: #083344;
+  --season-decor: #2dd4bf;
+}
+
+/* Permite previsualizar una temporada dentro de una tarjeta sin cambiar el tema global. */
+[data-theme="dark"] [data-season="navidad"] {
+  --season-accent: #fca5a5;
+  --season-soft: #3f1d1d;
+  --season-decor: #fbbf24;
+}
+[data-theme="dark"] [data-season="ano-nuevo"] {
+  --season-accent: #fcd34d;
+  --season-soft: #2d2412;
+  --season-decor: #e5e7eb;
+}
+[data-theme="dark"] [data-season="fiestas-patrias"] {
+  --season-accent: #fca5a5;
+  --season-soft: #3f1d1d;
+  --season-decor: #d1d5db;
+}
+[data-theme="dark"] [data-season="semana-santa"] {
+  --season-accent: #c4b5fd;
+  --season-soft: #2e1065;
+  --season-decor: #fbbf24;
+}
+[data-theme="dark"] [data-season="aniversario"] {
+  --season-accent: #fdba74;
+  --season-soft: #431407;
+  --season-decor: #fbbf24;
+}
+[data-theme="dark"] [data-season="verano"] {
+  --season-accent: #67e8f9;
+  --season-soft: #083344;
+  --season-decor: #2dd4bf;
+}
+
 [data-accent="eg"] {
   --accent: var(--eg);
   --accent-soft: var(--eg-soft);
@@ -98,6 +200,9 @@
   --color-warn-soft: var(--warn-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-season: var(--season-accent);
+  --color-season-soft: var(--season-soft);
+  --color-season-decor: var(--season-decor);
 
   --radius-card: 1.15rem;
   --shadow-card: var(--shadow-card);
@@ -357,6 +462,10 @@
     display: none !important;
   }
   .no-print {
+    display: none !important;
+  }
+  .svt-season-ornament,
+  .svt-season-chip {
     display: none !important;
   }
   .svt-print-sheet {

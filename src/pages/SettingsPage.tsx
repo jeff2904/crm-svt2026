@@ -43,6 +43,7 @@ import { runSync, resetSyncCursor } from '../lib/sync'
 import { passwordIssues } from '../lib/local-auth'
 import { PasswordInput } from '../components/auth/PasswordInput'
 import { RecoveryCodeCard } from '../components/auth/RecoveryCodeCard'
+import { SeasonalThemeSection } from '../components/settings/SeasonalThemeSection'
 import { buildBackup, restoreBackup, validateBackup, clearAllData } from '../lib/backup'
 import { clientFromSettings, ensureCloudShop, getSupabaseClient, signIn, signOut, signUp, translateAuthError, getSessionUser } from '../lib/supabase'
 import { lookupDni, lookupRuc } from '../lib/dni'
@@ -267,6 +268,8 @@ function BrandSection() {
           El tema se aplica al instante. Los documentos impresos siempre usan fondo blanco.
         </p>
       </SectionCard>
+
+      <SeasonalThemeSection />
 
       <SectionCard title="Colores institucionales" description="Acento general y colores por tipo de servicio." icon={Palette}>
         <div className="grid gap-3 sm:grid-cols-3">
