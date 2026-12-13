@@ -93,7 +93,7 @@ Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline
    - Se ejecuta al conectar, cada 5 s (autoSync), al recuperar conexión, al volver a la pestaña y casi al instante cuando hay un cambio local (`svt:changed`), un Broadcast de Supabase o un evento Realtime.
 - **Realtime Broadcast** avisa a los demás navegadores después de cada push; el polling de 5 s es el respaldo.
 - **Configuración:** los cambios locales de branding/tema/marcas se marcan como pendientes y se suben antes de aplicar la nube. Si no hay edición local pendiente, la nube manda, evitando que una migración o un reloj desfasado bloquee el branding.
-- **Correlativos en la nube**: antes de crear una orden/venta, la app reserva el folio con `claim_folio` en Supabase. Así dos navegadores no pueden usar el mismo número. Sin nube u offline se usa el contador local (con el riesgo propio del modo offline).
+- **Correlativos en la nube**: antes de crear una orden/venta, la app reserva el folio con `claim_folio` en Supabase. Si la función no está instalada, falla la red o no hay sesión, la recepción **no se bloquea**: usa el contador local y muestra una advertencia para ejecutar el SQL. Sin nube u offline se usa el contador local (con el riesgo propio del modo offline).
 5. Los correlativos (`EG`, `FG`, `EQ`, `V`) se consumen de forma atómica y son editables (prefijo, año, siguiente, dígitos).
 
 ### Acceso y seguridad

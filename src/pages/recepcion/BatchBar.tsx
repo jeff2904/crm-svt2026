@@ -40,12 +40,21 @@ export function BatchBar({
               key={index}
               className={cn(
                 'group flex min-w-[190px] max-w-[260px] shrink-0 items-center gap-2 rounded-xl border p-2 transition-colors',
-                current ? 'border-brand bg-brand-soft/50' : 'border-line bg-canvas hover:border-line-strong',
+                current
+                  ? item.serviceType === 'EG'
+                    ? 'border-eg bg-eg-soft'
+                    : 'border-fg bg-fg-soft'
+                  : 'border-line bg-canvas hover:border-line-strong',
               )}
             >
               <button type="button" onClick={() => onSelect(index)} className="min-w-0 flex-1 text-left">
                 <div className="flex items-center gap-1.5">
-                  <span className={cn('font-mono text-[10px] font-bold', current ? 'text-brand' : 'text-faint')}>
+                  <span
+                    className={cn(
+                      'font-mono text-[10px] font-bold',
+                      current ? (item.serviceType === 'EG' ? 'text-eg' : 'text-fg') : 'text-faint',
+                    )}
+                  >
                     #{index + 1}
                   </span>
                   <ServiceChip type={item.serviceType} compact />

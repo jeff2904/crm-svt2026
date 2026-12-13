@@ -143,6 +143,12 @@ export default function VentasPage() {
         )
       }
       const saleFolio = await claimCloudFolio(settings, 'V')
+      if (settings.integrations.supabase.enabled && settings.integrations.supabase.shopId && navigator.onLine && !saleFolio) {
+        toast.warning(
+          'Correlativo local',
+          'No se pudo reservar en Supabase; se usó el contador local. Ejecuta schema.sql o revisa la conexión.',
+        )
+      }
       const sale = await createSale({
         items: cart.map(({ stock: _stock, ...line }) => line),
         paymentMethod,

@@ -346,6 +346,13 @@ export default function RecepcionPage() {
         const equipmentFolio = item.equipmentId ? null : await claimCloudFolio(settings, 'EQ')
         folios.push({ order: orderFolio, equipment: equipmentFolio })
       }
+      const cloudExpected = settings.integrations.supabase.enabled && Boolean(settings.integrations.supabase.shopId) && navigator.onLine
+      if (cloudExpected && folios.some((folio) => !folio.order)) {
+        toast.warning(
+          'Correlativo local',
+          'No se pudo reservar en Supabase; se usó el contador local. Ejecuta schema.sql o revisa la conexión para evitar duplicados.',
+        )
+      }
       if (inputs.length === 1) {
         const result = await createIntake(inputs[0], folios[0])
         setCreated({
