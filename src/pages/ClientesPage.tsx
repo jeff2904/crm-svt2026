@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
@@ -140,7 +140,7 @@ export default function ClientesPage() {
       </div>
 
       <div className="card mb-3 flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
-        <SearchInput value={query} onValueChange={setQuery} placeholder="Buscar por nombre, DNI, RUC o teléfono…" className="flex-1" />
+        <SearchInput value={query} onValueChange={setQuery} placeholder="Buscar por nombre, DNI, RUC o teléfono⬦" className="flex-1" />
         <div className="flex gap-1.5">
           {(
             [
@@ -262,3 +262,4 @@ export default function ClientesPage() {
     </div>
   )
 }
+

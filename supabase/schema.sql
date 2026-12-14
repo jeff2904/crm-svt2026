@@ -269,6 +269,66 @@ $$;
 
 grant execute on function public.public_track(text) to anon, authenticated;
 
+-- Seguimiento público por código corto (enlace /s/AB12CD).
+create or replace function public.public_track_code(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_order record;
+  v_settings jsonb;
+begin
+  if p_code is null or length(trim(p_code)) < 6 then
+    return null;
+  end if;
+
+  select * into v_order
+  from public.sync_rows
+  where entity = 'orders'
+    and deleted = false
+    and upper(data ->> 'publicCode') = upper(trim(p_code))
+  limit 1;
+
+  if not found then
+    return null;
+  end if;
+
+  select data into v_settings
+  from public.sync_rows
+  where shop_id = v_order.shop_id
+    and entity = 'settings'
+    and row_id = 'app'
+    and deleted = false
+  limit 1;
+
+  return jsonb_build_object(
+    'folio', v_order.data ->> 'folio',
+    'type', v_order.data ->> 'type',
+    'status', v_order.data ->> 'status',
+    'equipment', trim(concat_ws(' ',
+      v_order.data -> 'equipment' ->> 'type',
+      v_order.data -> 'equipment' ->> 'brand',
+      v_order.data -> 'equipment' ->> 'model'
+    )),
+    'receivedAt', v_order.data ->> 'createdAt',
+    'updatedAt', v_order.data ->> 'updatedAt',
+    'deliveredAt', v_order.data ->> 'deliveredAt',
+    'estimated', nullif(v_order.data -> 'quote' ->> 'agreedTotal', '')::numeric,
+    'businessName', coalesce(v_settings -> 'business' ->> 'name', 'Taller de servicio técnico'),
+    'businessPhone', coalesce(v_settings -> 'business' ->> 'phone', ''),
+    'businessSchedule', coalesce(v_settings -> 'business' ->> 'schedule', '')
+  );
+end;
+$$;
+
+grant execute on function public.public_track_code(text) to anon, authenticated;
+
+create index if not exists sync_rows_order_public_code_idx
+  on public.sync_rows ((data ->> 'publicCode'))
+  where entity = 'orders' and deleted = false;
+
 -- ----------------------------------------------------------------------------
 -- 6. Realtime para reflejar cambios entre navegadores casi al instante
 -- ----------------------------------------------------------------------------

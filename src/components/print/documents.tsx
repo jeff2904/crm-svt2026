@@ -1085,6 +1085,97 @@ export function CierreCajaDoc({
 // ==================================================================
 // CONSTANCIA DE ABANDONO
 // ==================================================================
+export function ConstanciaCancelacion({
+  order,
+  settings,
+  format,
+}: {
+  order: Order
+  settings: Settings
+  format: PrintFormat
+}) {
+  const accent = settings.branding.brandColor
+  const reason = order.cancelReason?.trim() || 'El cliente decidió no continuar con el servicio.'
+  if (format === 'letter') {
+    return (
+      <SheetLetter
+        settings={settings}
+        accent={accent}
+        service={order.type}
+        meta={order.folio}
+        title="Constancia de cancelación de servicio"
+        subtitle={`Ticket ${order.folio} · ${formatDate(order.cancelledAt || order.updatedAt)}`}
+      >
+        <div style={{ fontSize: '9pt', lineHeight: 1.7, textAlign: 'justify' }}>
+          <p>
+            En {settings.business.city}, a los {formatDate(order.cancelledAt || new Date())}, el taller{' '}
+            <strong>{settings.business.name}</strong>, con RUC <strong>{settings.business.ruc}</strong>, deja constancia de que el
+            cliente solicitó cancelar el servicio correspondiente al siguiente equipo:
+          </p>
+        </div>
+        <LetterSection title="Identificación del equipo y del servicio" accent={accent}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4mm' }}>
+            <LetterBox accent={accent}>
+              <InfoRow label="Ticket" value={order.folio} mono />
+              <InfoRow label="Equipo" value={equipmentLabel(order)} />
+              <InfoRow label="Marca / modelo" value={`${order.equipment.brand} ${order.equipment.model}`} />
+              <InfoRow label="Serie" value={order.equipment.serial || '—'} mono />
+            </LetterBox>
+            <LetterBox accent={accent}>
+              <InfoRow label="Cliente" value={order.client.name} />
+              <InfoRow label={order.client.docType} value={order.client.docNumber || '—'} mono />
+              <InfoRow label="Teléfono" value={order.client.phone || '—'} mono />
+              <InfoRow label="Ingreso" value={formatDate(order.createdAt)} />
+            </LetterBox>
+          </div>
+        </LetterSection>
+        <LetterSection title="Motivo de la cancelación" accent={accent}>
+          <div style={{ fontSize: '9pt', lineHeight: 1.7 }}>{reason}</div>
+        </LetterSection>
+        <LetterSection title="Declaración" accent={accent}>
+          <div style={{ fontSize: '8.4pt', lineHeight: 1.7, textAlign: 'justify' }}>
+            El cliente desiste de la reparación y el taller deja constancia de la cancelación. El ticket y el correlativo se
+            conservan para trazabilidad. Cualquier pago de diagnóstico ya realizado se rige por las condiciones aceptadas al
+            ingreso y no se reembolsa automáticamente. La entrega del equipo, si corresponde, se registra por separado.
+          </div>
+        </LetterSection>
+        <LetterSection title="Condiciones del servicio aceptadas al ingreso" accent={accent}>
+          <div style={{ fontSize: '7.4pt', color: '#555', lineHeight: 1.55, textAlign: 'justify' }}>{settings.documents.ticketTerms}</div>
+        </LetterSection>
+        <div style={{ marginTop: '16mm', display: 'flex', justifyContent: 'space-between', gap: '20mm' }}>
+          <div style={{ flex: 1, borderTop: '0.3mm solid #333', paddingTop: '1.5mm', textAlign: 'center', fontSize: '7pt', color: '#555' }}>
+            {settings.business.technician}
+            <div style={{ fontWeight: 700, color: '#111' }}>{settings.business.name}</div>
+          </div>
+          <div style={{ width: '40mm', textAlign: 'center' }}>
+            <SealPrint settings={settings} size="28mm" />
+            <div style={{ fontSize: '6.6pt', color: '#666' }}>Sello del taller</div>
+          </div>
+        </div>
+      </SheetLetter>
+    )
+  }
+
+  const is58 = format === '58'
+  return (
+    <ThermalSheet format={format}>
+      <BusinessHeaderThermal settings={settings} accent={accent} compact={is58} />
+      <div style={{ textAlign: 'center', fontSize: '9pt', fontWeight: 800, margin: '2mm 0' }}>CONSTANCIA DE CANCELACIÓN</div>
+      <InfoRow label="Ticket" value={order.folio} mono />
+      <InfoRow label="Cliente" value={order.client.name} />
+      <InfoRow label="Equipo" value={equipmentLabel(order)} />
+      <InfoRow label="Fecha" value={formatDate(order.cancelledAt || new Date())} />
+      <InfoRow label="Motivo" value={reason} />
+      <DocSeparator color={accent} />
+      <div style={{ fontSize: '6.4pt', lineHeight: 1.45, textAlign: 'justify' }}>
+        El cliente desiste del servicio. El ticket y el correlativo se conservan. Cualquier pago de diagnóstico ya realizado se
+        rige por las condiciones aceptadas al ingreso.
+      </div>
+      <Signatures order={order} settings={settings} accent={accent} compact label="Firma del responsable" showSeal />
+    </ThermalSheet>
+  )
+}
+
 export function AvisoAbandono({
   order,
   settings,

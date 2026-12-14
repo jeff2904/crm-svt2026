@@ -12,7 +12,7 @@ import type {
   Transaction,
 } from './types'
 import { createDefaultSettings, SETTINGS_ID } from './settings-defaults'
-import { nowIso, notifyDataChange } from './utils'
+import { nowIso, notifyDataChange, randomPublicCode } from './utils'
 
 export { SETTINGS_ID }
 
@@ -63,6 +63,12 @@ export function ensureDatabase(): Promise<void> {
         const defaults = createDefaultSettings()
         let dirty = false
         const merged = mergeDefaults(current, defaults)
+        const legacyTracking =
+          'Hola {cliente}, recibimos tu {equipo} en {taller}. Tu folio es {folio}. Puedes seguir el estado de tu servicio aquí: {link}'
+        if (merged.messages?.trackingTemplate === legacyTracking) {
+          merged.messages.trackingTemplate = defaults.messages.trackingTemplate
+          dirty = true
+        }
         if (JSON.stringify(merged) !== JSON.stringify(current)) {
           dirty = true
         }
@@ -82,6 +88,19 @@ export function ensureDatabase(): Promise<void> {
           lastSyncAt: null,
           lastError: null,
         })
+      }
+
+      // Completar códigos públicos en órdenes anteriores al enlace corto.
+      const orders = await db.orders.toArray()
+      const usedCodes = new Set(orders.map((order) => order.publicCode).filter(Boolean))
+      const missing = orders.filter((order) => !order.publicCode)
+      if (missing.length) {
+        for (const order of missing) {
+          let code = randomPublicCode(8)
+          while (usedCodes.has(code)) code = randomPublicCode(8)
+          usedCodes.add(code)
+          await db.orders.put({ ...order, publicCode: code, updatedAt: nowIso() })
+        }
       }
     })()
   }

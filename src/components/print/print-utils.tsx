@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
+﻿import type { ReactNode } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import type { Order, Settings } from '../../lib/types'
-import { trackingUrl } from '../../lib/links'
+import { trackingUrlForOrder } from '../../lib/links'
 import { formatDate, formatDateTime, formatTime, mixColor, contrastText } from '../../lib/utils'
 import { SERVICE_META } from '../../lib/constants'
 
@@ -56,7 +56,7 @@ export function TrackingQr({
   accent: string
   compact?: boolean
 }) {
-  const value = trackingUrl(order.trackingToken)
+  const value = trackingUrlForOrder(order)
   const dense = value.length > 170
   const qrSize = dense ? Math.max(size, compact ? 88 : 112) : size
   const level = dense ? 'L' : 'M'
@@ -438,3 +438,5 @@ export function footerNote(settings: Settings): string {
 export function timeOf(iso: string): string {
   return formatTime(iso)
 }
+
+

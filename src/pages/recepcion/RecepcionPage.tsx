@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -24,7 +24,7 @@ import { createIntake, createIntakeBatch, findEquipmentByCode, type BatchIntakeR
 import { claimCloudFolio } from '../../lib/folio'
 import { db } from '../../lib/db'
 import { cn, copyText, formatDate, hasDesktopPointer, money } from '../../lib/utils'
-import { trackingMessage, equipmentUrl, trackingUrl } from '../../lib/links'
+import { trackingMessage, equipmentUrl, trackingUrlForOrder } from '../../lib/links'
 import { SERVICE_META } from '../../lib/constants'
 import { useSettings } from '../../providers/SettingsProvider'
 import { usePrint } from '../../providers/PrintProvider'
@@ -654,7 +654,7 @@ function BatchSuccessView({
                     <p className="mt-1 line-clamp-2 text-[11px] text-faint">{order.issue}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <QrCodeView value={trackingUrl(order.trackingToken)} size={72} />
+                    <QrCodeView value={trackingUrlForOrder(order)} size={72} />
                     <div className="grid gap-1.5">
                       <Button variant="secondary" size="sm" leftIcon={Printer} onClick={() => printTicket(order)}>
                         Ticket
@@ -671,7 +671,7 @@ function BatchSuccessView({
                 <div className="mt-2 flex flex-wrap gap-2 border-t border-line pt-2">
                   <button
                     type="button"
-                    onClick={() => window.open(trackingUrl(order.trackingToken), '_blank', 'noopener')}
+                    onClick={() => window.open(trackingUrlForOrder(order), '_blank', 'noopener')}
                     className="text-[11px] font-semibold text-brand hover:underline"
                   >
                     Abrir seguimiento
@@ -819,14 +819,14 @@ function SuccessView({
 
         <div className="grid gap-3 border-t border-line p-5 sm:grid-cols-2">
           <div className="flex items-center gap-3 rounded-2xl border border-line bg-canvas p-3">
-            <QrCodeView value={trackingUrl(order.trackingToken)} size={92} />
+            <QrCodeView value={trackingUrlForOrder(order)} size={92} />
             <div className="min-w-0">
               <p className="text-[12px] font-bold text-ink">QR de seguimiento</p>
               <p className="text-[11px] leading-relaxed text-muted">Para el cliente: consulta el estado del servicio.</p>
               <button
                 type="button"
                 onClick={async () => {
-                  const ok = await copyText(trackingUrl(order.trackingToken))
+                  const ok = await copyText(trackingUrlForOrder(order))
                   if (ok) toast.success('Enlace copiado')
                 }}
                 className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline"
@@ -877,3 +877,5 @@ function SuccessView({
     </div>
   )
 }
+
+

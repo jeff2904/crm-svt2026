@@ -153,7 +153,13 @@ export default function SeguimientoPage() {
                   {view.folio}
                 </p>
                 <h1 className="mt-1 font-display text-[24px] font-extrabold leading-tight text-ink">
-                  {view.status === 'listo' ? '¡Tu equipo está listo!' : view.status === 'entregado' ? 'Servicio entregado' : 'Tu equipo está en el taller'}
+                  {view.status === 'listo'
+                    ? '¡Tu equipo está listo!'
+                    : view.status === 'entregado'
+                      ? 'Servicio entregado'
+                      : view.status === 'cancelado'
+                        ? 'Servicio cancelado'
+                        : 'Tu equipo está en el taller'}
                 </h1>
                 <p className="mt-1 text-[12.5px] text-muted">{view.equipment}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
@@ -170,9 +176,10 @@ export default function SeguimientoPage() {
                 <p className="text-[11px] font-bold uppercase tracking-wider text-faint">Progreso</p>
                 <div className="mt-3 flex items-start">
                   {ORDER_STATUS_FLOW.map((status, index) => {
-                    const currentIndex = ORDER_STATUS_META[view.status].step
-                    const done = index < currentIndex || view.status === 'entregado'
-                    const active = status === view.status || (view.status === 'no_reparado' && index === 5)
+                    const canceled = view.status === 'cancelado'
+                    const currentIndex = canceled ? 0 : ORDER_STATUS_META[view.status].step
+                    const done = !canceled && (index < currentIndex || view.status === 'entregado')
+                    const active = !canceled && (status === view.status || (view.status === 'no_reparado' && index === 5))
                     return (
                       <div key={status} className={cn('flex items-center', index < ORDER_STATUS_FLOW.length - 1 && 'flex-1')}>
                         <div className="flex flex-col items-center gap-1">
@@ -199,7 +206,7 @@ export default function SeguimientoPage() {
                 <p className="mt-3 flex items-start gap-2 rounded-xl bg-canvas px-3 py-2 text-[11.5px] leading-relaxed text-muted">
                   {view.status === 'listo' ? (
                     <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-eg" />
-                  ) : view.status === 'no_reparado' ? (
+                  ) : view.status === 'no_reparado' || view.status === 'cancelado' ? (
                     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                   ) : (
                     <Wrench className="mt-0.5 h-4 w-4 shrink-0 text-fg" />
@@ -208,7 +215,7 @@ export default function SeguimientoPage() {
                 </p>
               </div>
 
-              {view.status === 'entregado' && view.deliveredAt && (
+              {(view.status === 'entregado' || view.status === 'cancelado') && view.deliveredAt && (
                 <div className="border-t border-line bg-eg-soft px-5 py-3 text-[12px] font-semibold text-eg">
                   Entregado el {formatDateTime(view.deliveredAt)}
                 </div>

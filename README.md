@@ -20,6 +20,7 @@ Sistema de gestión para talleres de reparación electrónica, **100 % local-fir
 | **Fase 8** | Recepción múltiple por lote: varios equipos, una firma, órdenes/tickets/QR independientes y agrupación `batchId` | ✅ Implementado |
 | **Fase 9** | Alertas operativas por días hábiles: diagnóstico EG/FG, aprobación, repuesto, reparación, listo sin recoger y abandono calendario; feriados del Perú editables | ✅ Implementado |
 | **Fase 10** | Temas por temporada: Navidad SVG, Año Nuevo, Fiestas Patrias, Semana Santa, aniversario configurable y verano amazónico; modo automático/manual, sin tocar tickets ni EG/FG | ✅ Implementado |
+| **Fase 11** | Cancelación de servicio con motivo y constancia; enlaces cortos de seguimiento `/s/CODIGO` con Netlify Function; plantilla de WhatsApp más breve | ✅ Implementado |
 
 Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline** con service worker y flujos E2E ejecutados en navegador (capturas en [`docs/screens`](docs/screens)).
 
@@ -217,6 +218,30 @@ Se calculan al vuelo en Panel, Órdenes y Detalle; no se guardan como filas apar
 - Todos los plazos son configurables en **Ajustes → Operación → Alertas de atención**.
 - La alerta aparece **después** del plazo: con 2 días hábiles, salta al tercer día hábil.
 
+### Cancelación de un servicio
+
+Cuando el cliente desiste:
+
+1. Abre la orden y pulsa **Cancelar servicio**.
+2. Registra el motivo.
+3. Confirma. La orden pasa a **Cancelado** y se conserva el folio.
+4. Si hubo cobro o devolución, regístralo en **Caja**.
+5. Imprime la **Constancia de cancelación**.
+6. Si el equipo se devuelve, usa **Registrar entrega del equipo**; el estado sigue siendo Cancelado y se guarda la firma.
+
+El ticket no se elimina ni se reutiliza el correlativo. Las ventas, pagos y movimientos de caja se conservan.
+
+### Enlaces cortos de seguimiento
+
+- Cada orden recibe un `publicCode` de 8 caracteres.
+- Si configuras **Ajustes → Integraciones → URL base para enlaces cortos**, el link queda:
+  `https://tu-dominio/s/AB12CD`
+- El link corto ya **no incluye** la URL ni la anon key de Supabase.
+- La ruta `/s/:code` la resuelve `netlify/functions/track.mjs` y la RPC `public_track_code`.
+- El QR del ticket y el mensaje de WhatsApp usan el enlace corto cuando está configurado.
+- Si no configuras la URL base, se conserva el enlace largo anterior.
+- Requiere desplegar Functions (Git o Netlify CLI) y las variables `SUPABASE_URL` y `SUPABASE_ANON_KEY` en Netlify.
+
 ---
 
 ## 7. QR de seguimiento, etiqueta y documentos
@@ -335,6 +360,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 - **Recepción múltiple**: lote de 2 equipos (FG + EG), una firma, dos órdenes independientes con folios/QR/tickets propios y mismo `batchCode`, verificado en navegador (`docs/screens/111-batch-success.png`).
 - **Alertas operativas**: datos con antigüedad forzada para diagnóstico FG, revisión EG y espera de repuesto; Panel agrupado, detalle con acción, filtro en Órdenes y configuración de feriados verificados (`docs/screens/113-alerts-dashboard.png`, `docs/screens/114-alert-order-detail.png`, `docs/screens/115-alert-settings.png`, `docs/screens/116-alerts-orders-filter.png`). “Marcar revisado” cerró la alerta EG y cambió el estado a Diagnóstico.
 - **Temas por temporada**: resolución automática por fecha, Navidad con SVG propio, modo manual Fiestas Patrias con Lucide y configuración en Ajustes verificados en navegador (`docs/screens/117-season-dashboard.png`, `docs/screens/118-season-settings.png`, `docs/screens/119-season-fiestas.png`).
+- **Cancelación y enlace corto**: cancelación con motivo, cierre sin reutilizar folio, constancia imprimible y `https://dominio/s/CODIGO` con código de 8 caracteres verificados (`docs/screens/123-cancel-order.png`, `docs/screens/124-cancel-constancia.png`).
 - **PWA + login offline**: recarga sin red con sesión activa y cuenta local (`docs/screens/109-auth-pwa-offline.png`).
 - **E2E** en navegador real (Chrome headless + CDP):
   - Recepción FG con búsqueda, QR, checklist, diagnóstico, firma y ticket.
@@ -396,6 +422,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 │   └── pages/                   # dashboard, recepción, órdenes, auth, etc.
 ├── scripts/                      # generador de iconos y QA CDP
 ├── netlify/functions/decolecta.mjs # proxy DNI/RUC (opcional, requiere Functions)
+├── netlify/functions/track.mjs    # página pública /s/CODIGO (seguimiento corto)
 └── docs/screens/                 # capturas de verificación
 ```
 
@@ -427,6 +454,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 | Detalle con alerta EG ![Alerta EG](docs/screens/114-alert-order-detail.png) | Filtro de alertas ![Filtro](docs/screens/116-alerts-orders-filter.png) |
 | Navidad automática ![Temporada Navidad](docs/screens/117-season-dashboard.png) | Configuración de temporadas ![Temporadas](docs/screens/118-season-settings.png) |
 | Fiestas Patrias manual ![Fiestas](docs/screens/119-season-fiestas.png) | Login con temporada ![Login](docs/screens/120-season-login.png) |
+| Cancelación ![Cancelación](docs/screens/123-cancel-order.png) | Constancia de cancelación ![Constancia](docs/screens/124-cancel-constancia.png) |
 
 ---
 

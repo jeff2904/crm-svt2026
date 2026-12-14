@@ -53,10 +53,10 @@ import {
   suggestedQuoteTotal,
   warrantyDaysFor,
 } from '../lib/order-math'
-import { addOrderPayment, deliverOrder, markReviewed, moveOrderStatus, registerLiquidation, removeOrderPayment, saveQuote, setDiagnosisDecision, updateOrderData, getOrder } from '../lib/orders'
+import { addOrderPayment, cancelOrder, deliverOrder, markReviewed, moveOrderStatus, registerLiquidation, removeOrderPayment, saveQuote, setDiagnosisDecision, updateOrderData, getOrder } from '../lib/orders'
 import { deleteOrder } from '../lib/orders'
 import { formatDate, formatDateTime, formatDateOnly, formatTime, money, round2, uuid } from '../lib/utils'
-import { deliveryMessage, equipmentUrl, openWhatsApp, readyMessage, trackingMessage, trackingUrl } from '../lib/links'
+import { deliveryMessage, equipmentUrl, openWhatsApp, readyMessage, trackingMessage, trackingUrlForOrder } from '../lib/links'
 import { useSettings } from '../providers/SettingsProvider'
 import { usePrint } from '../providers/PrintProvider'
 import { useToast } from '../components/ui/Toast'
@@ -67,7 +67,7 @@ import { Badge, InfoRow, PageHeader, ProgressBar, SectionCard, ServiceChip, Stat
 import { Field, Input, MoneyInput, Select, Textarea } from '../components/ui/Field'
 import { SignatureCanvas } from '../components/ui/SignatureCanvas'
 import { QrCode } from '../components/ui/QrCode'
-import { ActaEntrega, AvisoAbandono, EtiquetaEquipo, TicketIngreso } from '../components/print/documents'
+import { ActaEntrega, AvisoAbandono, ConstanciaCancelacion, EtiquetaEquipo, TicketIngreso } from '../components/print/documents'
 import { OrderHistoryItem } from '../components/orders/OrderHistoryItem'
 import { cn } from '../lib/utils'
 
@@ -103,6 +103,8 @@ export default function OrdenDetallePage() {
   const [paymentOpen, setPaymentOpen] = useState(false)
   const [deliveryOpen, setDeliveryOpen] = useState(false)
   const [liquidationOpen, setLiquidationOpen] = useState(false)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
   const [photoOpen, setPhotoOpen] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [notesDirty, setNotesDirty] = useState(false)
@@ -123,6 +125,9 @@ export default function OrdenDetallePage() {
 
   const whatsappText = useMemo(() => {
     if (!order) return ''
+    if (order.status === 'cancelado') {
+      return `Hola ${order.client.name.split(' ')[0] || 'cliente'}, el servicio del equipo ${orderTitle(order)} (ticket ${order.folio}) fue cancelado. El ticket se conserva en ${settings.business.name}.`
+    }
     if (order.status === 'entregado') return deliveryMessage(order, settings)
     if (order.status === 'listo') return readyMessage(order, settings)
     return trackingMessage(order, settings)
@@ -145,7 +150,7 @@ export default function OrdenDetallePage() {
     )
   }
 
-  const closed = order.status === 'entregado' || order.status === 'no_reparado'
+  const closed = order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado'
   const charge = orderCharge(order)
   const paid = orderPaid(order)
   const balance = orderBalance(order)
@@ -200,6 +205,16 @@ export default function OrdenDetallePage() {
       fileName: `abandono-${order.folio}`,
     })
 
+  const printCancellation = () =>
+    openPrint({
+      title: `Constancia de cancelación ${order.folio}`,
+      subtitle: 'El cliente desiste del servicio',
+      initialFormat: 'letter',
+      formats: ['letter', '80'],
+      render: (format) => <ConstanciaCancelacion order={order} settings={settings} format={format} />,
+      fileName: `cancelacion-${order.folio}`,
+    })
+
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key)
     try {
@@ -228,6 +243,13 @@ export default function OrdenDetallePage() {
     run('review-guarantee', async () => {
       await markReviewed(order.id)
       toast.success('Revisión registrada', 'La alerta de revisión inicial quedó cerrada.')
+    })
+
+  const confirmCancel = () =>
+    run('cancel', async () => {
+      await cancelOrder(order.id, cancelReason)
+      setCancelOpen(false)
+      toast.success('Servicio cancelado', 'La orden quedó cerrada. El folio se conserva.')
     })
 
   const rejectRepair = async (decision: 'rejected' | 'irreparable') => {
@@ -567,7 +589,7 @@ export default function OrdenDetallePage() {
                 </div>
               )}
 
-              {order.diagnosis.decision === 'pending' && (
+              {!closed && order.diagnosis.decision === 'pending' && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button
                     variant="success"
@@ -795,7 +817,7 @@ export default function OrdenDetallePage() {
                 setNotes(e.target.value)
                 setNotesDirty(true)
               }}
-              placeholder="Registro técnico, acuerdos, llamadas al cliente…"
+              placeholder="Registro técnico, acuerdos, llamadas al cliente⬦"
             />
             {notesDirty && (
               <div className="mt-2 flex justify-end">
@@ -872,13 +894,28 @@ export default function OrdenDetallePage() {
 
             <div className="space-y-2 border-t border-line p-3">
               {!closed && (
-                <StatusActions
-                  order={order}
-                  busy={busy}
-                  onChange={(status, waitReason) => void changeStatus(status, waitReason)}
-                  onDeliver={() => setDeliveryOpen(true)}
-                  onReview={order.type === 'EG' ? reviewGuarantee : undefined}
-                />
+                <>
+                  <StatusActions
+                    order={order}
+                    busy={busy}
+                    onChange={(status, waitReason) => void changeStatus(status, waitReason)}
+                    onDeliver={() => setDeliveryOpen(true)}
+                    onReview={order.type === 'EG' ? reviewGuarantee : undefined}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    fullWidth
+                    leftIcon={CircleX}
+                    className="text-danger hover:bg-danger-soft"
+                    onClick={() => {
+                      setCancelReason('')
+                      setCancelOpen(true)
+                    }}
+                  >
+                    Cancelar servicio
+                  </Button>
+                </>
               )}
 
               {closed && (
@@ -887,14 +924,28 @@ export default function OrdenDetallePage() {
                     {order.status === 'entregado' ? <CircleCheck className="h-4 w-4" /> : <CircleX className="h-4 w-4" />} Orden cerrada
                   </p>
                   <p className="mt-0.5 text-[10.5px] text-muted">
-                    {order.status === 'entregado' ? 'Equipo entregado al cliente.' : 'Servicio concluido sin reparación.'}
+                    {order.status === 'cancelado'
+                      ? order.cancelReason || 'Servicio cancelado por el cliente.'
+                      : order.status === 'entregado'
+                        ? 'Equipo entregado al cliente.'
+                        : 'Servicio concluido sin reparación.'}
                   </p>
                 </div>
               )}
 
               {(closed || order.status === 'listo') && (
-                <Button variant="success" fullWidth leftIcon={Truck} onClick={() => setDeliveryOpen(true)} disabled={order.status === 'entregado'}>
-                  {order.status === 'entregado' ? 'Equipo entregado' : 'Entregar equipo'}
+                <Button
+                  variant="success"
+                  fullWidth
+                  leftIcon={Truck}
+                  onClick={() => setDeliveryOpen(true)}
+                  disabled={Boolean(order.deliveredAt)}
+                >
+                  {order.deliveredAt
+                    ? 'Equipo entregado'
+                    : order.status === 'cancelado'
+                      ? 'Registrar entrega del equipo'
+                      : 'Entregar equipo'}
                 </Button>
               )}
 
@@ -905,6 +956,11 @@ export default function OrdenDetallePage() {
                 <Button variant="secondary" size="sm" leftIcon={FileText} onClick={printActa} disabled={!closed} title={!closed ? 'Disponible al entregar el equipo' : undefined}>
                   Acta
                 </Button>
+                {order.status === 'cancelado' && (
+                  <Button variant="secondary" size="sm" leftIcon={FileText} onClick={printCancellation}>
+                    Constancia
+                  </Button>
+                )}
                 <Button variant="secondary" size="sm" leftIcon={QrIcon} onClick={printLabel}>
                   Etiqueta
                 </Button>
@@ -936,7 +992,7 @@ export default function OrdenDetallePage() {
             <button
               type="button"
               onClick={() => {
-                void navigator.clipboard.writeText(trackingUrl(order.trackingToken))
+                void navigator.clipboard.writeText(trackingUrlForOrder(order))
                 toast.success('Enlace copiado')
               }}
               className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[12px] font-medium text-muted hover:bg-canvas hover:text-ink"
@@ -958,7 +1014,7 @@ export default function OrdenDetallePage() {
           <div className="card p-3.5">
             <div className="flex items-center justify-center gap-4">
               <div className="text-center">
-                <QrCode value={trackingUrl(order.trackingToken)} size={92} />
+                <QrCode value={trackingUrlForOrder(order)} size={92} />
                 <p className="mt-1 text-[10px] font-semibold text-muted">Seguimiento</p>
               </div>
               <div className="text-center">
@@ -977,6 +1033,55 @@ export default function OrdenDetallePage() {
         settings={settings}
         onSaved={() => undefined}
       />
+      <Modal
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        title="Cancelar servicio"
+        description="El ticket se conserva y el folio no se reutiliza."
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCancelOpen(false)}>
+              Volver
+            </Button>
+            <Button
+              variant="danger"
+              loading={busy === 'cancel'}
+              disabled={!cancelReason.trim()}
+              onClick={() => void confirmCancel()}
+            >
+              Confirmar cancelación
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field label="Motivo de la cancelación" required>
+            <Textarea
+              rows={3}
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="Ej. El cliente decide no continuar con la reparación."
+            />
+          </Field>
+          <div className="flex flex-wrap gap-1.5">
+            {['Cliente desiste', 'No acepta el diagnóstico', 'Ya no quiere reparar', 'No hay repuesto'].map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => setCancelReason(reason)}
+                className="rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[11px] font-semibold text-muted hover:border-danger/30 hover:text-danger"
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+          <p className="rounded-xl bg-canvas px-3 py-2 text-[11px] leading-relaxed text-muted">
+            Si hubo cobro o devolución, regístralo en Caja. La orden quedará cerrada con constancia y el diagnóstico pagado se
+            conserva como ingreso.
+          </p>
+        </div>
+      </Modal>
       <PaymentModal
         open={paymentOpen}
         onClose={() => setPaymentOpen(false)}
@@ -1015,6 +1120,24 @@ export default function OrdenDetallePage() {
 function StatusTimeline({ order }: { order: Order }) {
   const currentIndex = ORDER_STATUS_META[order.status].step
   const flow = ORDER_STATUS_FLOW
+  if (order.status === 'cancelado') {
+    return (
+      <div className="card border-danger/20 p-4">
+        <div className="flex items-start gap-2.5">
+          <CircleX className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
+          <div>
+            <p className="text-[12px] font-bold text-danger">Servicio cancelado</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">
+              {order.cancelReason || 'El cliente desistió del servicio.'}
+            </p>
+            <p className="mt-1 text-[10.5px] text-faint">
+              {formatDate(order.cancelledAt || order.updatedAt)} · el folio {order.folio} se conserva.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="card p-4">
       <div className="mb-3 flex items-center justify-between">
@@ -1550,7 +1673,7 @@ function DeliveryModal({
                 <MoneyInput value={liquidationAmount} onValueChange={setLiquidationAmount} />
               </Field>
               <Field label="Proveedor">
-                <Input value={liquidationProvider} onChange={(e) => setLiquidationProvider(e.target.value)} placeholder="TCL, tienda…" />
+                <Input value={liquidationProvider} onChange={(e) => setLiquidationProvider(e.target.value)} placeholder="TCL, tienda⬦" />
               </Field>
               <Field label="Referencia" className="sm:col-span-2">
                 <Input value={liquidationRef} onChange={(e) => setLiquidationRef(e.target.value)} placeholder="N.° de caso / liquidación" />
@@ -1649,3 +1772,5 @@ function LiquidationModal({
     </Modal>
   )
 }
+
+

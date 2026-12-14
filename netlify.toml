@@ -9,6 +9,13 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
+# Enlace público corto: https://dominio/s/AB12CD
+[[redirects]]
+  from = "/s/:code"
+  to = "/.netlify/functions/track?code=:code"
+  status = 200
+  force = true
+
 # El service worker debe revalidarse para recibir actualizaciones.
 [[headers]]
   for = "/sw.js"

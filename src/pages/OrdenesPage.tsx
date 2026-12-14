@@ -60,7 +60,9 @@ export default function OrdenesPage() {
   const orders = useLiveQuery(async () => (await db.orders.toArray()).filter((o) => !o.deleted), []) ?? []
 
   const stats = useMemo(() => {
-    const active = orders.filter((o) => o.status !== 'entregado' && o.status !== 'no_reparado')
+    const active = orders.filter(
+      (o) => o.status !== 'entregado' && o.status !== 'no_reparado' && o.status !== 'cancelado',
+    )
     const risk = active.filter((o) => abandonmentInfo(o, settings).level === 'over')
     const pending = active.reduce((acc, o) => acc + Math.max(0, orderBalance(o)), 0)
     const ready = orders.filter((o) => o.status === 'listo')
@@ -72,7 +74,7 @@ export default function OrdenesPage() {
     const digits = onlyDigits(query)
     const rows = orders.filter((order) => {
       if (status === 'active') {
-        if (order.status === 'entregado' || order.status === 'no_reparado') return false
+        if (order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado') return false
       } else if (status !== 'all' && order.status !== status) {
         return false
       }
@@ -265,7 +267,7 @@ function OrderRow({
 }) {
   const abandonment = abandonmentInfo(order, settings)
   const balance = orderBalance(order)
-  const closed = order.status === 'entregado' || order.status === 'no_reparado'
+  const closed = order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado'
   const alerts = orderAlerts(order, settings)
     .filter((alert) => alert.kind !== 'abandonment')
     .sort((a, b) => alertPriority(a) - alertPriority(b) || b.days - a.days)

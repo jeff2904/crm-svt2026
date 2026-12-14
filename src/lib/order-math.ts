@@ -39,13 +39,19 @@ export function orderBalance(order: Order): number {
 }
 
 export function isOrderClosed(order: Order): boolean {
-  return Boolean(order.closedAt) || order.status === 'entregado' || order.status === 'no_reparado'
+  return (
+    Boolean(order.closedAt) ||
+    order.status === 'entregado' ||
+    order.status === 'no_reparado' ||
+    order.status === 'cancelado'
+  )
 }
 
 /** Ingreso reconocido (devengado) al cierre. 0 si aún no se cierra. */
 export function orderRevenue(order: Order): number {
   if (!isOrderClosed(order)) return 0
   if (order.type === 'EG') return round2(order.liquidation?.amount || 0)
+  if (order.status === 'cancelado') return round2(diagnosisPaid(order))
   if (order.diagnosis.decision === 'accepted') {
     return round2(order.quote.agreedTotal || suggestedQuoteTotal(order.quote))
   }
@@ -82,7 +88,11 @@ export interface AbandonmentInfo {
 export function abandonmentInfo(order: Order, settings: Settings): AbandonmentInfo {
   const limit = Math.max(1, settings.operation.abandonmentDays || 30)
   const days = daysInShop(order)
-  const open = !order.deliveredAt && order.status !== 'entregado' && order.status !== 'no_reparado'
+  const open =
+    !order.deliveredAt &&
+    order.status !== 'entregado' &&
+    order.status !== 'no_reparado' &&
+    order.status !== 'cancelado'
   const remaining = limit - days
   let level: AbandonmentInfo['level'] = 'ok'
   if (open && remaining <= 0) level = 'over'

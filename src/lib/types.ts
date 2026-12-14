@@ -15,6 +15,7 @@ export type OrderStatus =
   | 'reparacion'
   | 'listo'
   | 'no_reparado'
+  | 'cancelado'
   | 'entregado'
 
 export type DiagnosisDecision = 'pending' | 'accepted' | 'rejected' | 'irreparable'
@@ -353,6 +354,9 @@ export interface Order {
   deliveryObservations?: string
   warrantyUntil?: ISODate
   closedAt?: ISODate
+  cancelledAt?: ISODate
+  cancelReason?: string
+  cancelledBy?: string
   notes: string
   createdAt: ISODate
   updatedAt: ISODate

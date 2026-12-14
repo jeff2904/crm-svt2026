@@ -57,6 +57,13 @@ export function trackingUrl(token: string): string {
   return url
 }
 
+/** Enlace público corto cuando el taller configuró una base y la orden tiene código. */
+export function trackingUrlForOrder(order: Pick<Order, 'trackingToken' | 'publicCode'>): string {
+  const base = linkSettings?.integrations.shortLinkBase?.trim().replace(/\/+$/, '')
+  if (base && order.publicCode) return `${base}/s/${encodeURIComponent(order.publicCode)}`
+  return trackingUrl(order.trackingToken)
+}
+
 export function equipmentUrl(code: string): string {
   return `${appBaseUrl()}#/e/${encodeURIComponent(code)}`
 }
@@ -109,7 +116,7 @@ export function orderMessageVars(order: Order, settings: Settings): MessageVars 
     equipo: equipmentLabel(order),
     folio: order.folio,
     taller: settings.business.name,
-    link: trackingUrl(order.trackingToken),
+    link: trackingUrlForOrder(order),
     horario: settings.business.schedule,
     telefono: settings.business.phone,
     garantia: order.warrantyUntil ? formatDate(order.warrantyUntil) : '—',

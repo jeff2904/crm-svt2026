@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
@@ -180,7 +180,7 @@ export function AppShell() {
 
   const counts = useLiveQuery(async () => {
     const orders = activeRows(await db.orders.toArray())
-    const active = orders.filter((o) => o.status !== 'entregado' && o.status !== 'no_reparado')
+    const active = orders.filter((o) => o.status !== 'entregado' && o.status !== 'no_reparado' && o.status !== 'cancelado')
     return {
       active: active.length,
       ready: active.filter((o) => o.status === 'listo').length,
@@ -480,4 +480,5 @@ export function AppShell() {
     </div>
   )
 }
+
 

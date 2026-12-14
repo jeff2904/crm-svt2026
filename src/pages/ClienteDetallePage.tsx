@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
@@ -58,7 +58,7 @@ export default function ClienteDetallePage() {
     const closed = orders.filter((o) => o.status === 'entregado' && o.type === 'FG')
     const spent = closed.reduce((acc, o) => acc + o.quote.agreedTotal, 0)
     const pending = orders
-      .filter((o) => o.status !== 'entregado' && o.status !== 'no_reparado')
+      .filter((o) => o.status !== 'entregado' && o.status !== 'no_reparado' && o.status !== 'cancelado')
       .reduce((acc, o) => acc + Math.max(0, orderBalance(o)), 0)
     return {
       total: orders.length,
@@ -290,3 +290,4 @@ export default function ClienteDetallePage() {
     </div>
   )
 }
+

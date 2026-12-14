@@ -13,7 +13,7 @@ import type {
   Settings,
   Transaction,
 } from './types'
-import { normalizeDoc, nowIso, notifyDataChange, round2, uuid } from './utils'
+import { normalizeDoc, nowIso, notifyDataChange, randomPublicCode, round2, uuid } from './utils'
 import { paymentTransaction } from './ledger'
 import { suggestedQuoteTotal, warrantyDaysFor } from './order-math'
 import type { FolioClaim } from './folio'
@@ -29,6 +29,15 @@ function applyClaimedCounter(settings: Settings, kind: CounterKind, claim: Folio
   counter.year = new Date().getFullYear()
   counter.next = Math.max(counter.next || 1, claim.next)
   return { ...settings, counters: { ...settings.counters, [kind]: counter } }
+}
+
+async function uniquePublicCode(): Promise<string> {
+  const used = new Set((await db.orders.toArray()).map((order) => order.publicCode).filter(Boolean))
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const code = randomPublicCode(8)
+    if (!used.has(code)) return code
+  }
+  return randomPublicCode(10)
 }
 
 function takeCounter(settings: Settings, kind: CounterKind): { folio: string; settings: Settings } {
@@ -285,6 +294,7 @@ export async function createIntake(input: IntakeInput, folios?: IntakeFolioOptio
         type: input.serviceType,
         status: 'recibido',
         trackingToken: uuid(),
+        publicCode: await uniquePublicCode(),
         clientId: client.id,
         client: {
           name: client.name,
@@ -495,6 +505,7 @@ async function createOrderForBatchItem(params: {
     type: input.serviceType,
     status: 'recibido',
     trackingToken: uuid(),
+    publicCode: await uniquePublicCode(),
     clientId: client.id,
     client: {
       name: client.name,
@@ -638,8 +649,8 @@ export async function moveOrderStatus(
   note?: string,
   waitReason?: Order['waitReason'],
 ): Promise<void> {
-  if (status === 'entregado' || status === 'no_reparado') {
-    throw new Error('Usa la acción de cierre o entrega para este estado.')
+  if (status === 'entregado' || status === 'no_reparado' || status === 'cancelado') {
+    throw new Error('Usa la acción de cierre, cancelación o entrega para este estado.')
   }
   const order = await db.orders.get(orderId)
   if (!order) throw new Error('Orden no encontrada')
@@ -691,6 +702,30 @@ export async function markReviewed(orderId: string): Promise<void> {
       nextStatus === order.status
         ? order.statusHistory
         : touchHistory(order, nextStatus, 'Revisión inicial registrada'),
+    updatedAt: now,
+  })
+  notifyDataChange()
+}
+
+/** Cierra la orden porque el cliente desiste del servicio. No reutiliza el folio. */
+export async function cancelOrder(orderId: string, reason: string, cancelledBy?: string): Promise<void> {
+  const order = await db.orders.get(orderId)
+  if (!order) throw new Error('Orden no encontrada')
+  if (order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado') return
+  const cleanReason = reason.trim()
+  if (!cleanReason) throw new Error('Indica el motivo de la cancelación.')
+  const now = nowIso()
+  await db.orders.put({
+    ...order,
+    status: 'cancelado',
+    statusSince: now,
+    cancelledAt: now,
+    cancelReason: cleanReason,
+    cancelledBy: cancelledBy?.trim() || undefined,
+    waitReason: undefined,
+    warrantyUntil: undefined,
+    closedAt: order.closedAt ?? now,
+    statusHistory: touchHistory(order, 'cancelado', `Cliente desiste: ${cleanReason}`),
     updatedAt: now,
   })
   notifyDataChange()
@@ -865,12 +900,13 @@ export async function deliverOrder(
     if (!order) throw new Error('Orden no encontrada')
     const settings = (await db.settings.get(SETTINGS_ID)) ?? createDefaultSettings()
     const now = nowIso()
-    const isRepair = order.type === 'FG' && order.diagnosis.decision === 'accepted'
+    const isCancelled = order.status === 'cancelado'
+    const isRepair = !isCancelled && order.type === 'FG' && order.diagnosis.decision === 'accepted'
     const days = isRepair ? (input.warrantyDays ?? warrantyDaysFor(order, settings)) : 0
     const warrantyUntil = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : undefined
 
     let liquidation = order.liquidation
-    if (order.type === 'EG' && input.liquidation && input.liquidation.amount > 0) {
+    if (!isCancelled && order.type === 'EG' && input.liquidation && input.liquidation.amount > 0) {
       const existing = await db.transactions
         .where('orderId')
         .equals(order.id)
@@ -902,9 +938,9 @@ export async function deliverOrder(
 
     const next: Order = {
       ...order,
-      status: 'entregado',
+      status: order.status === 'cancelado' ? 'cancelado' : 'entregado',
       deliveredAt: now,
-      statusSince: now,
+      statusSince: order.status === 'cancelado' ? order.statusSince : now,
       waitReason: undefined,
       closedAt: order.closedAt ?? now,
       deliveredTo: input.deliveredTo,

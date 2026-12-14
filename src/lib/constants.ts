@@ -54,6 +54,13 @@ export const ORDER_STATUS_META: Record<
     tone: 'danger',
     step: 5,
   },
+  cancelado: {
+    label: 'Cancelado por el cliente',
+    short: 'Cancelado',
+    description: 'El cliente desistió del servicio. La orden queda cerrada con constancia.',
+    tone: 'danger',
+    step: 5,
+  },
   entregado: {
     label: 'Entregado (Cerrado)',
     short: 'Entregado',

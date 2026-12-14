@@ -61,6 +61,7 @@ El script crea tablas, índices, RLS y las funciones:
 
 - `get_or_create_shop(...)`: vincula la cuenta con su taller.
 - `public_track(token)`: devuelve solo el estado público del servicio para el QR del cliente.
+- `public_track_code(code)`: lo mismo usando el código corto de 8 caracteres.
 - `claim_folio(...)`: reserva un correlativo atómico por taller para evitar que dos navegadores usen el mismo número.
 - `sync_rows_lww_guard()`: trigger que ignora actualizaciones atrasadas y evita que un navegador con datos viejos pise el branding nuevo.
 
@@ -102,6 +103,27 @@ La configuración de Supabase **no se sincroniza** (por seguridad). En un segund
 > **Branding:** si un equipo tiene una edición local pendiente, la sube antes de aplicar la nube. Si no hay edición pendiente, la configuración de la nube manda. El trigger `sync_rows_lww_guard` evita que un equipo con datos atrasados pise un cambio más nuevo.
 >
 > **Correlativos:** al crear una orden o venta con nube conectada, la app reserva el número con `claim_folio` en Supabase. Dos navegadores ya no reciben el mismo folio. Si `claim_folio` no existe, no hay sesión o falla la red, la recepción se guarda con el contador local y muestra una advertencia; ejecuta `schema.sql` para recuperar la reserva atómica. Sin conexión, se usa el contador local y existe riesgo de duplicado si dos equipos crean órdenes offline al mismo tiempo.
+
+### 2.0 Enlaces cortos de seguimiento
+
+La app puede compartir `https://tu-dominio/s/AB12CD` en lugar del enlace largo con UUID y credenciales de Supabase.
+
+1. Vuelve a ejecutar `schema.sql` para crear `public_track_code`.
+2. Configura en **Netlify → Environment variables**:
+
+```text
+SUPABASE_URL      = https://TU-PROYECTO.supabase.co
+SUPABASE_ANON_KEY = tu-anon-key
+```
+
+3. Despliega con Functions (Git o Netlify CLI). El archivo
+   [`netlify/functions/track.mjs`](../netlify/functions/track.mjs) y la redirección
+   `/s/:code` de [`netlify.toml`](../netlify.toml) ya están incluidos.
+4. En **Ajustes → Integraciones → URL base para enlaces cortos**, escribe el dominio:
+   `https://tu-dominio` (sin `/` final).
+5. Prueba una orden nueva o abre una existente: el QR y WhatsApp deben mostrar `/s/CODIGO`.
+
+Si dejas la URL base vacía, la app mantiene el enlace largo anterior. Netlify Drop no publica Functions; usa Git o Netlify CLI.
 
 > La **cuenta local del sistema** (correo/contraseña inicial) es distinta de la **cuenta de Supabase**. La primera protege el acceso al dispositivo; la segunda solo se usa para sincronizar. Puedes usar el mismo correo, pero son contraseñas independientes.
 
@@ -415,6 +437,8 @@ server {
 - [ ] Diagnóstico, garantía y abandono configurados.
 - [ ] Plazos de alerta y feriados revisados (sábado/domingo no cuentan como hábiles).
 - [ ] Tema por temporada revisado: fechas, aniversario y modo automático/manual.
+- [ ] Enlace corto `/s/CODIGO` probado con la función `track` y `public_track_code`.
+- [ ] Flujo de cancelación y constancia revisado con el personal.
 - [ ] Términos y nota legal revisados.
 - [ ] Medios de pago y catálogos cargados.
 - [ ] API DNI/RUC probada con documentos reales.

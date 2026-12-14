@@ -773,6 +773,7 @@ function IntegrationsSection() {
   const [dni, setDni] = useState<ApiConfig>(() => ({ ...settings.integrations.dni }))
   const [ruc, setRuc] = useState<ApiConfig>(() => ({ ...settings.integrations.ruc }))
   const [country, setCountry] = useState(settings.integrations.whatsappCountry)
+  const [shortLinkBase, setShortLinkBase] = useState(settings.integrations.shortLinkBase || '')
   const [testDoc, setTestDoc] = useState('')
   const [testing, setTesting] = useState<'dni' | 'ruc' | null>(null)
   const [testResult, setTestResult] = useState<string | null>(null)
@@ -801,6 +802,7 @@ function IntegrationsSection() {
         draft.integrations.dni = dni
         draft.integrations.ruc = ruc
         draft.integrations.whatsappCountry = onlyDigits(country) || '51'
+        draft.integrations.shortLinkBase = shortLinkBase.trim().replace(/\/+$/, '')
       },
       'Integraciones guardadas',
     )
@@ -924,9 +926,20 @@ function IntegrationsSection() {
             testResult={testDoc && testDoc.length === 11 ? testResult : null}
           />
         </div>
-        <div className="mt-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <Field label="Código de país para WhatsApp" hint="Perú: 51. Se usa al abrir enlaces de WhatsApp.">
             <Input value={country} onChange={(e) => setCountry(onlyDigits(e.target.value).slice(0, 4))} className="max-w-40 font-mono" />
+          </Field>
+          <Field
+            label="URL base para enlaces cortos"
+            hint="Ej. https://svt.pe. Requiere la función /s/:code de Netlify. Si está vacío, se usa el enlace largo."
+          >
+            <Input
+              value={shortLinkBase}
+              onChange={(e) => setShortLinkBase(e.target.value)}
+              placeholder="https://svt.pe"
+              className="font-mono text-[12px]"
+            />
           </Field>
         </div>
         <SaveRow saving={saving} onSave={saveApis} />
