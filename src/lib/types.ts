@@ -166,6 +166,7 @@ export interface Settings {
     ruc: ApiConfig
     supabase: SupabaseConfig
     whatsappCountry: string
+    shortLinkBase: string
   }
   messages: {
     trackingTemplate: string
@@ -308,6 +309,7 @@ export interface Order {
   type: ServiceType
   status: OrderStatus
   trackingToken: string
+  publicCode?: string
   clientId: ID
   client: OrderClientSnapshot
   equipmentId: ID

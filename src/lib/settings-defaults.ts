@@ -189,10 +189,11 @@ export function createDefaultSettings(): Settings {
         autoSync: true,
       },
       whatsappCountry: '51',
+      shortLinkBase: '',
     },
     messages: {
       trackingTemplate:
-        'Hola {cliente}, recibimos tu {equipo} en {taller}. Tu folio es {folio}. Puedes seguir el estado de tu servicio aquí: {link}',
+        'Hola {cliente}, recibimos tu {equipo} en {taller}. Folio {folio}. Seguimiento: {link}',
       readyTemplate:
         'Hola {cliente}, tu {equipo} (folio {folio}) está listo para entrega en {taller}. Te esperamos en {horario}.',
       deliveryTemplate:

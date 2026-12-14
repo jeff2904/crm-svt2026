@@ -15,6 +15,16 @@ export function uuid(): string {
   })
 }
 
+const PUBLIC_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+
+/** Código público corto, sin caracteres ambiguos (0/O, 1/I/L). */
+export function randomPublicCode(length = 8): string {
+  const bytes = new Uint8Array(length)
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes)
+  else for (let i = 0; i < length; i += 1) bytes[i] = Math.floor(Math.random() * 256)
+  return Array.from(bytes, (byte) => PUBLIC_CODE_ALPHABET[byte % PUBLIC_CODE_ALPHABET.length]).join('')
+}
+
 export function nowIso(): string {
   return new Date().toISOString()
 }
