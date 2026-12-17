@@ -241,6 +241,8 @@ El ticket no se elimina ni se reutiliza el correlativo. Las ventas, pagos y movi
 - El QR del ticket y el mensaje de WhatsApp usan el enlace corto cuando está configurado.
 - Si no configuras la URL base, se conserva el enlace largo anterior.
 - Requiere desplegar Functions (Git o Netlify CLI) y las variables `SUPABASE_URL` y `SUPABASE_ANON_KEY` en Netlify.
+- El service worker excluye `/s/` de su fallback de navegación; así `/s/CODIGO` llega a Netlify Function y no abre la app React.
+- Si la app quedó abierta bajo `/s/CODIGO#/...`, los enlaces nuevos se generan desde la raíz. Los enlaces mal formados anteriores deben regenerarse.
 
 ---
 

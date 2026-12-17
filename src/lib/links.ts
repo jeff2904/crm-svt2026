@@ -4,7 +4,9 @@ import { SERVICE_META } from './constants'
 
 export function appBaseUrl(): string {
   if (typeof window === 'undefined') return ''
-  return `${window.location.origin}${window.location.pathname}`.replace(/index\.html$/, '')
+  // Si la PWA quedó abierta bajo /s/CODIGO, la base debe seguir siendo la raíz.
+  const pathname = window.location.pathname.replace(/\/s\/[^/]+\/?$/, '/')
+  return `${window.location.origin}${pathname}`.replace(/index\.html$/, '')
 }
 
 let linkSettings: Settings | null = null
