@@ -119,6 +119,7 @@ SUPABASE_ANON_KEY = tu-anon-key
 3. Despliega con Functions (Git o Netlify CLI). El archivo
    [`netlify/functions/track.mjs`](../netlify/functions/track.mjs) y la redirección
    `/s/:code` de [`netlify.toml`](../netlify.toml) ya están incluidos.
+   `/s/CODIGO` redirige a la app React; la app consulta `track.mjs?format=json` y muestra la misma pantalla que el enlace largo.
 4. En **Ajustes → Integraciones → URL base para enlaces cortos**, escribe el dominio:
    `https://tu-dominio` (sin `/` final).
 5. Prueba una orden nueva o abre una existente: el QR y WhatsApp deben mostrar `/s/CODIGO`.

@@ -92,8 +92,19 @@ export default async (request) => {
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
   }
+  const jsonHeaders = {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+  }
+  const wantsJson =
+    url.searchParams.get('format') === 'json' || (request.headers.get('accept') || '').includes('application/json')
+
+  const json = (body, status) => new Response(JSON.stringify(body), { status, headers: jsonHeaders })
 
   if (!code || !supabaseUrl || !anonKey) {
+    if (wantsJson) return json({ error: 'Seguimiento no disponible: falta configuración del servidor.' }, 500)
     return new Response(page({ error: !code }), { status: code ? 500 : 404, headers })
   }
 
@@ -109,10 +120,15 @@ export default async (request) => {
     })
     if (!response.ok) throw new Error(`Supabase ${response.status}`)
     const data = await response.json()
-    if (!data) return new Response(page({ error: false }), { status: 404, headers })
+    if (!data) {
+      if (wantsJson) return json({ error: 'Código no encontrado.' }, 404)
+      return new Response(page({ error: false }), { status: 404, headers })
+    }
+    if (wantsJson) return json(data, 200)
     return new Response(page({ data }), { status: 200, headers })
   } catch (error) {
     console.error('track function error', error instanceof Error ? error.message : error)
+    if (wantsJson) return json({ error: 'No se pudo consultar el seguimiento.' }, 502)
     return new Response(page({ error: true }), { status: 502, headers })
   }
 }

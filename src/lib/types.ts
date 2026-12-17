@@ -478,6 +478,8 @@ export interface TrackedOrder {
   updatedAt: ISODate
   businessName: string
   businessPhone: string
+  businessSchedule?: string
   estimated?: number | null
   deliveredAt?: ISODate | null
+  statusHistory?: { status: OrderStatus; at: ISODate }[]
 }

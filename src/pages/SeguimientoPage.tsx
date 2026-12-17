@@ -19,7 +19,7 @@ import { db } from '../lib/db'
 import type { Order, TrackedOrder } from '../lib/types'
 import { ORDER_STATUS_FLOW, ORDER_STATUS_META, SERVICE_META } from '../lib/constants'
 import { decodeCloudCredentials, openWhatsApp } from '../lib/links'
-import { fetchPublicTracking } from '../lib/supabase'
+import { fetchPublicTracking, fetchShortTracking } from '../lib/supabase'
 import { formatDate, formatDateTime, formatTime, money, round2 } from '../lib/utils'
 import { useSettings } from '../providers/SettingsProvider'
 import { Logo } from '../components/brand/Logo'
@@ -30,6 +30,7 @@ import { cn } from '../lib/utils'
 export default function SeguimientoPage() {
   const { token = '' } = useParams()
   const [params] = useSearchParams()
+  const isShort = params.get('short') === '1'
   const { settings } = useSettings()
   const [remote, setRemote] = useState<TrackedOrder | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
@@ -41,12 +42,28 @@ export default function SeguimientoPage() {
 
   useEffect(() => {
     if (localOrder !== null) return
+    let cancelled = false
+
+    if (isShort) {
+      setError(null)
+      ;(async () => {
+        try {
+          const tracked = await fetchShortTracking(token, settings.business.name, settings.business.phone)
+          if (!cancelled) setRemote(tracked)
+        } catch (err) {
+          if (!cancelled) setError(err instanceof Error ? err.message : 'No se pudo consultar el estado.')
+        }
+      })()
+      return () => {
+        cancelled = true
+      }
+    }
+
     const creds = decodeCloudCredentials(params.get('sb'))
     if (!creds) {
       setRemote(null)
       return
     }
-    let cancelled = false
     ;(async () => {
       try {
         const tracked = await fetchPublicTracking(creds.u, creds.k, token, settings.business.name, settings.business.phone)
@@ -59,7 +76,7 @@ export default function SeguimientoPage() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localOrder, token, params, settings.business.name, settings.business.phone])
+  }, [localOrder, token, params, settings.business.name, settings.business.phone, isShort])
 
   const loading = localOrder === undefined || (localOrder === null && remote === undefined && !error)
   const view = useMemo(() => {
@@ -75,6 +92,8 @@ export default function SeguimientoPage() {
         estimated: round2(localOrder.quote.agreedTotal),
         businessName: settings.business.name,
         businessPhone: settings.business.phone,
+        businessSchedule: settings.business.schedule,
+        statusHistory: localOrder.statusHistory,
         local: localOrder,
       }
     }
@@ -97,7 +116,7 @@ export default function SeguimientoPage() {
             <p className="truncate text-[11px] text-muted">Seguimiento de servicio técnico</p>
           </div>
           <a
-            href="#/"
+            href={isShort ? '/' : '#/'}
             className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-muted hover:text-ink"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Inicio
@@ -246,11 +265,11 @@ export default function SeguimientoPage() {
               </div>
             </div>
 
-            {view.local && view.local.statusHistory?.length > 0 && (
+            {(view.local?.statusHistory || view.statusHistory || []).length > 0 && (
               <div className="card p-4">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-faint">Historial</p>
                 <div className="mt-2 space-y-2">
-                  {[...view.local.statusHistory].reverse().map((event, index) => (
+                  {[...(view.local?.statusHistory || view.statusHistory || [])].reverse().map((event, index) => (
                     <div key={`${event.at}-${index}`} className="flex items-start gap-2">
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} />
                       <div className="min-w-0">
@@ -269,7 +288,9 @@ export default function SeguimientoPage() {
                 <p className="text-[12px] font-semibold text-ink">{view.businessName}</p>
               </div>
               {settings.documents.showScheduleOnDocs && (
-                <p className="mt-1 text-[11.5px] leading-relaxed text-muted">{settings.business.schedule}</p>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+                  {view.businessSchedule || settings.business.schedule}
+                </p>
               )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {view.businessPhone && (

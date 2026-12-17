@@ -237,11 +237,13 @@ El ticket no se elimina ni se reutiliza el correlativo. Las ventas, pagos y movi
 - Si configuras **Ajustes → Integraciones → URL base para enlaces cortos**, el link queda:
   `https://tu-dominio/s/AB12CD`
 - El link corto ya **no incluye** la URL ni la anon key de Supabase.
-- La ruta `/s/:code` la resuelve `netlify/functions/track.mjs` y la RPC `public_track_code`.
+- La ruta `/s/:code` la redirige Netlify a la app React (`SeguimientoPage`), la misma pantalla del enlace largo.
+- La app consulta `netlify/functions/track.mjs?code=...&format=json`, que llama a la RPC `public_track_code`.
+- El enlace corto y el largo muestran el mismo folio, estado, progreso, historial, contacto y diseño; el corto no lleva credenciales en la URL.
 - El QR del ticket y el mensaje de WhatsApp usan el enlace corto cuando está configurado.
 - Si no configuras la URL base, se conserva el enlace largo anterior.
 - Requiere desplegar Functions (Git o Netlify CLI) y las variables `SUPABASE_URL` y `SUPABASE_ANON_KEY` en Netlify.
-- El service worker excluye `/s/` de su fallback de navegación; así `/s/CODIGO` llega a Netlify Function y no abre la app React.
+- El service worker excluye `/s/` de su fallback de navegación; así `/s/CODIGO` llega a la redirección de Netlify y no se queda cacheado como app.
 - Si la app quedó abierta bajo `/s/CODIGO#/...`, los enlaces nuevos se generan desde la raíz. Los enlaces mal formados anteriores deben regenerarse.
 
 ---
@@ -363,6 +365,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 - **Alertas operativas**: datos con antigüedad forzada para diagnóstico FG, revisión EG y espera de repuesto; Panel agrupado, detalle con acción, filtro en Órdenes y configuración de feriados verificados (`docs/screens/113-alerts-dashboard.png`, `docs/screens/114-alert-order-detail.png`, `docs/screens/115-alert-settings.png`, `docs/screens/116-alerts-orders-filter.png`). “Marcar revisado” cerró la alerta EG y cambió el estado a Diagnóstico.
 - **Temas por temporada**: resolución automática por fecha, Navidad con SVG propio, modo manual Fiestas Patrias con Lucide y configuración en Ajustes verificados en navegador (`docs/screens/117-season-dashboard.png`, `docs/screens/118-season-settings.png`, `docs/screens/119-season-fiestas.png`).
 - **Cancelación y enlace corto**: cancelación con motivo, cierre sin reutilizar folio, constancia imprimible y `https://dominio/s/CODIGO` con código de 8 caracteres verificados (`docs/screens/123-cancel-order.png`, `docs/screens/124-cancel-constancia.png`).
+- **Enlace corto con la misma pantalla React**: `/s/CODIGO` carga la app y consulta la API de seguimiento; progreso, historial, contacto y diseño idénticos al enlace largo (`docs/screens/125-short-react-page.png`).
 - **PWA + login offline**: recarga sin red con sesión activa y cuenta local (`docs/screens/109-auth-pwa-offline.png`).
 - **E2E** en navegador real (Chrome headless + CDP):
   - Recepción FG con búsqueda, QR, checklist, diagnóstico, firma y ticket.
@@ -424,7 +427,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 │   └── pages/                   # dashboard, recepción, órdenes, auth, etc.
 ├── scripts/                      # generador de iconos y QA CDP
 ├── netlify/functions/decolecta.mjs # proxy DNI/RUC (opcional, requiere Functions)
-├── netlify/functions/track.mjs    # página pública /s/CODIGO (seguimiento corto)
+├── netlify/functions/track.mjs    # API JSON de seguimiento (y respaldo HTML)
 └── docs/screens/                 # capturas de verificación
 ```
 
@@ -457,6 +460,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 | Navidad automática ![Temporada Navidad](docs/screens/117-season-dashboard.png) | Configuración de temporadas ![Temporadas](docs/screens/118-season-settings.png) |
 | Fiestas Patrias manual ![Fiestas](docs/screens/119-season-fiestas.png) | Login con temporada ![Login](docs/screens/120-season-login.png) |
 | Cancelación ![Cancelación](docs/screens/123-cancel-order.png) | Constancia de cancelación ![Constancia](docs/screens/124-cancel-constancia.png) |
+| Enlace corto con React ![Enlace corto](docs/screens/125-short-react-page.png) | |
 
 ---
 

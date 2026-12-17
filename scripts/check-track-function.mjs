@@ -14,14 +14,18 @@ globalThis.fetch = async () => ({
     estimated: 150,
     businessName: 'SERVITEC R&J',
     businessPhone: '923835011',
-    businessSchedule: 'Lun a Vie: 9:00 a.m. - 1:00 p.m.',
+    businessSchedule: 'Lun a Vie',
+    statusHistory: [{ status: 'recibido', at: '2026-12-01T15:00:00.000Z' }],
   }),
 })
 const { default: handler } = await import('../netlify/functions/track.mjs')
-const response = await handler(new Request('https://svt.pe/s/ABC12345'))
-const html = await response.text()
-console.log('status', response.status, 'has folio', html.includes('FG-2026-0007'), 'has short code data', html.includes('TV TCL 43S6500'))
+const jsonResponse = await handler(new Request('https://svt.pe/s/ABC12345?format=json'))
+const data = await jsonResponse.json()
+console.log('json status', jsonResponse.status, 'folio', data.folio, 'history', data.statusHistory?.length)
+const htmlResponse = await handler(new Request('https://svt.pe/s/ABC12345'))
+const html = await htmlResponse.text()
+console.log('html status', htmlResponse.status, 'has folio', html.includes('FG-2026-0007'))
 globalThis.fetch = async () => ({ ok: true, json: async () => null })
-const missing = await handler(new Request('https://svt.pe/s/NOPE1234'))
-console.log('missing', missing.status, (await missing.text()).includes('Enlace no encontrado'))
+const missing = await handler(new Request('https://svt.pe/s/NOPE1234?format=json'))
+console.log('missing json', missing.status, (await missing.json()).error)
 globalThis.fetch = originalFetch

@@ -262,7 +262,11 @@ begin
     'estimated', nullif(v_order.data -> 'quote' ->> 'agreedTotal', '')::numeric,
     'businessName', coalesce(v_settings -> 'business' ->> 'name', 'Taller de servicio técnico'),
     'businessPhone', coalesce(v_settings -> 'business' ->> 'phone', ''),
-    'businessSchedule', coalesce(v_settings -> 'business' ->> 'schedule', '')
+    'businessSchedule', coalesce(v_settings -> 'business' ->> 'schedule', ''),
+    'statusHistory', coalesce((
+      select jsonb_agg(jsonb_build_object('status', item ->> 'status', 'at', item ->> 'at') order by item ->> 'at')
+      from jsonb_array_elements(coalesce(v_order.data -> 'statusHistory', '[]'::jsonb)) as item
+    ), '[]'::jsonb)
   );
 end;
 $$;
@@ -318,7 +322,11 @@ begin
     'estimated', nullif(v_order.data -> 'quote' ->> 'agreedTotal', '')::numeric,
     'businessName', coalesce(v_settings -> 'business' ->> 'name', 'Taller de servicio técnico'),
     'businessPhone', coalesce(v_settings -> 'business' ->> 'phone', ''),
-    'businessSchedule', coalesce(v_settings -> 'business' ->> 'schedule', '')
+    'businessSchedule', coalesce(v_settings -> 'business' ->> 'schedule', ''),
+    'statusHistory', coalesce((
+      select jsonb_agg(jsonb_build_object('status', item ->> 'status', 'at', item ->> 'at') order by item ->> 'at')
+      from jsonb_array_elements(coalesce(v_order.data -> 'statusHistory', '[]'::jsonb)) as item
+    ), '[]'::jsonb)
   );
 end;
 $$;

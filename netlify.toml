@@ -9,10 +9,10 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
-# Enlace público corto: https://dominio/s/AB12CD
+# El enlace corto abre la misma pantalla React de seguimiento.
 [[redirects]]
   from = "/s/:code"
-  to = "/.netlify/functions/track?code=:code"
+  to = "/index.html"
   status = 200
   force = true
 
