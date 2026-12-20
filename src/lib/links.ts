@@ -5,7 +5,7 @@ import { SERVICE_META } from './constants'
 export function appBaseUrl(): string {
   if (typeof window === 'undefined') return ''
   // Si la PWA quedó abierta bajo /s/CODIGO, la base debe seguir siendo la raíz.
-  const pathname = window.location.pathname.replace(/\/s\/[^/]+\/?$/, '/')
+  const pathname = window.location.pathname.replace(/\/(?:s|t)\/[^/]+\/?$/, '/')
   return `${window.location.origin}${pathname}`.replace(/index\.html$/, '')
 }
 
@@ -64,6 +64,13 @@ export function trackingUrlForOrder(order: Pick<Order, 'trackingToken' | 'public
   const base = linkSettings?.integrations.shortLinkBase?.trim().replace(/\/+$/, '')
   if (base && order.publicCode) return `${base}/s/${encodeURIComponent(order.publicCode)}`
   return trackingUrl(order.trackingToken)
+}
+
+export function ticketUrlForOrder(order: Order): string | null {
+  if (!order.ticketEnabled || !order.publicCode) return null
+  const base = linkSettings?.integrations.shortLinkBase?.trim().replace(/\/+$/, '')
+  if (base) return `${base}/t/${encodeURIComponent(order.publicCode)}`
+  return `${appBaseUrl()}#/t/${encodeURIComponent(order.publicCode)}`
 }
 
 export function equipmentUrl(code: string): string {
@@ -128,6 +135,13 @@ export function orderMessageVars(order: Order, settings: Settings): MessageVars 
 
 export function trackingMessage(order: Order, settings: Settings): string {
   return fillTemplate(settings.messages.trackingTemplate, orderMessageVars(order, settings))
+}
+
+/** Mensaje de recepción: incluye el ticket solo en este momento. */
+export function receptionMessage(order: Order, settings: Settings): string {
+  const base = trackingMessage(order, settings)
+  const ticket = ticketUrlForOrder(order)
+  return ticket ? `${base}\nTicket de recepción: ${ticket}` : base
 }
 
 export function readyMessage(order: Order, settings: Settings): string {

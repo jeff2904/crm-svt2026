@@ -78,7 +78,7 @@ function makeAlert(
  * respetan cambios de configuración y feriados sin migraciones.
  */
 export function orderAlerts(order: Order, settings: Settings, now = new Date()): OrderAlert[] {
-  if (order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado') return []
+  if (order.status === 'entregado' || order.status === 'cancelado') return []
 
   const config = settings.operation.alerts ?? FALLBACK
   const holidays = config.holidays ?? []
@@ -154,11 +154,23 @@ export function orderAlerts(order: Order, settings: Settings, now = new Date()):
   // 5. Abandono: días calendario.
   const abandonmentLimit = Math.max(1, settings.operation.abandonmentDays || 30)
   const abandonmentDays = calendarDaysBetween(order.createdAt, now)
+  if (abandonmentDays >= abandonmentLimit - 7 && abandonmentDays < abandonmentLimit) {
+    alerts.push(
+      makeAlert(
+        'abandonment',
+        'Aviso de abandono',
+        abandonmentDays,
+        abandonmentLimit,
+        order.createdAt,
+        `Faltan ${abandonmentLimit - abandonmentDays} día(s) para declarar el equipo en abandono.`,
+      ),
+    )
+  }
   if (abandonmentDays >= abandonmentLimit) {
     alerts.push(
       makeAlert(
         'abandonment',
-        'Riesgo de abandono',
+        'Abandono declarado',
         abandonmentDays,
         abandonmentLimit,
         order.createdAt,

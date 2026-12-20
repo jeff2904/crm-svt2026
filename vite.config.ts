@@ -38,7 +38,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2,webmanifest}'],
         navigateFallback: 'index.html',
         // /s/CODIGO pertenece a la Netlify Function de seguimiento.
-        navigateFallbackDenylist: [/^\/s\//, /^\/\.netlify\//],
+        navigateFallbackDenylist: [/^\/s\//, /^\/t\//, /^\/\.netlify\//],
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },

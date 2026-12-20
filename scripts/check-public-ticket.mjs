@@ -1,0 +1,20 @@
+import { createSession, sleep } from './cdp-lib.mjs'
+const s = await createSession()
+try {
+  await s.setViewport(1440, 1400)
+  await s.goto('http://127.0.0.1:4179/t/TESTCODE')
+  await sleep(1600)
+  const body = await s.text('body')
+  console.log('title', body.includes('TICKET DE INGRESO'), 'folio', body.includes('FG-2026-0005'), 'client', body.includes('María Fernanda Ríos'), 'dni', body.includes('73819204'), 'terms', body.includes('revisión y diagnóstico'))
+  console.log(body.slice(0, 500).replace(/\n+/g, ' | '))
+  await s.screenshot('docs/screens/126-public-ticket.png')
+  console.log('buttons:', await s.evaluate(`Array.from(document.querySelectorAll('button')).map(b => b.textContent.trim()).filter(Boolean)`))
+  await s.evaluate(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes('Descargar PDF'))?.click()`)
+  await sleep(400)
+  console.log('modal:', await s.evaluate(`document.body.innerText.includes('Validar documento')`))
+  await s.fillByPlaceholder('DNI registrado', '73819204')
+  await s.evaluate(`Array.from(document.querySelectorAll('button')).filter((b) => b.textContent.includes('Descargar PDF')).at(-1)?.click()`)
+  await sleep(1500)
+  console.log('after verify:', await s.evaluate(`document.body.innerText.includes('Validar documento')`))
+  console.log('errors:', await s.consoleErrors())
+} catch (e) { console.error('ERR', e.message); console.log((await s.text('body')).slice(-1200)) } finally { s.close(); process.exit(0) }

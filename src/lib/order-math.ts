@@ -91,13 +91,20 @@ export function abandonmentInfo(order: Order, settings: Settings): AbandonmentIn
   const open =
     !order.deliveredAt &&
     order.status !== 'entregado' &&
-    order.status !== 'no_reparado' &&
     order.status !== 'cancelado'
   const remaining = limit - days
   let level: AbandonmentInfo['level'] = 'ok'
   if (open && remaining <= 0) level = 'over'
-  else if (open && remaining <= 5) level = 'warning'
+  else if (open && remaining <= 7) level = 'warning'
   return { days, limit, remaining, level, isOpen: open }
+}
+
+export function isAbandonedOrder(order: Order, settings: Settings): boolean {
+  return abandonmentInfo(order, settings).level === 'over'
+}
+
+export function isDeliveryBlocked(order: Order, settings: Settings): boolean {
+  return isAbandonedOrder(order, settings) && !order.deliveryUnlockedAt
 }
 
 export function warrantyDaysFor(order: Order, settings: Settings): number {

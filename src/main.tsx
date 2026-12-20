@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { HashRouter, MemoryRouter, Route, Routes } from 'react-router-dom'
 import App from './App'
 import SeguimientoPage from './pages/SeguimientoPage'
+import TicketPublicPage from './pages/TicketPublicPage'
 import { SettingsProvider } from './providers/SettingsProvider'
 import { SeasonalThemeProvider } from './providers/SeasonalThemeProvider'
 import './index.css'
@@ -17,16 +18,19 @@ async function boot() {
   const rootElement = document.getElementById('root')
   if (!rootElement) throw new Error('No se encontró el contenedor #root')
 
-  const shortMatch = window.location.pathname.match(/^\/s\/([A-Z0-9]{6,12})\/?$/i)
-  if (shortMatch) {
-    const code = shortMatch[1].toUpperCase()
+  const publicMatch = window.location.pathname.match(/^\/(s|t)\/([A-Z0-9]{6,12})\/?$/i)
+  if (publicMatch) {
+    const mode = publicMatch[1].toLowerCase()
+    const code = publicMatch[2].toUpperCase()
+    const initialEntry = mode === 's' ? `/s/${code}?short=1` : `/t/${code}`
     createRoot(rootElement).render(
       <StrictMode>
         <SettingsProvider>
           <SeasonalThemeProvider>
-            <MemoryRouter initialEntries={[`/s/${code}?short=1`]}>
+            <MemoryRouter initialEntries={[initialEntry]}>
               <Routes>
                 <Route path="/s/:token" element={<SeguimientoPage />} />
+                <Route path="/t/:token" element={<TicketPublicPage />} />
               </Routes>
             </MemoryRouter>
           </SeasonalThemeProvider>

@@ -357,6 +357,15 @@ export interface Order {
   cancelledAt?: ISODate
   cancelReason?: string
   cancelledBy?: string
+  /** Ticket público: solo órdenes nuevas. El enlace /t/PUBLICCODE vence a los 30 días. */
+  ticketEnabled?: boolean
+  ticketExpiresAt?: ISODate
+  ticketTermsSnapshot?: string
+  ticketAbandonmentNoteSnapshot?: string
+  /** Entrega excepcional después del plazo de abandono. */
+  deliveryUnlockedAt?: ISODate
+  deliveryUnlockedBy?: string
+  deliveryUnlockReason?: string
   notes: string
   createdAt: ISODate
   updatedAt: ISODate

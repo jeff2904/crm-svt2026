@@ -21,6 +21,7 @@ Sistema de gestión para talleres de reparación electrónica, **100 % local-fir
 | **Fase 9** | Alertas operativas por días hábiles: diagnóstico EG/FG, aprobación, repuesto, reparación, listo sin recoger y abandono calendario; feriados del Perú editables | ✅ Implementado |
 | **Fase 10** | Temas por temporada: Navidad SVG, Año Nuevo, Fiestas Patrias, Semana Santa, aniversario configurable y verano amazónico; modo automático/manual, sin tocar tickets ni EG/FG | ✅ Implementado |
 | **Fase 11** | Cancelación de servicio con motivo y constancia; enlaces cortos de seguimiento `/s/CODIGO` con Netlify Function; plantilla de WhatsApp más breve | ✅ Implementado |
+| **Fase 12** | Ticket de recepción público `/t/CODIGO` en Carta, PDF con DNI/RUC, vencimiento a 30 días, abandono automático, aviso de 7 días y entrega excepcional | ✅ Implementado |
 
 Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline** con service worker y flujos E2E ejecutados en navegador (capturas en [`docs/screens`](docs/screens)).
 
@@ -246,6 +247,17 @@ El ticket no se elimina ni se reutiliza el correlativo. Las ventas, pagos y movi
 - El service worker excluye `/s/` de su fallback de navegación; así `/s/CODIGO` llega a la redirección de Netlify y no se queda cacheado como app.
 - Si la app quedó abierta bajo `/s/CODIGO#/...`, los enlaces nuevos se generan desde la raíz. Los enlaces mal formados anteriores deben regenerarse.
 
+### Ticket de recepción público
+
+- Solo las órdenes nuevas tienen `ticketEnabled` y snapshot de términos.
+- El enlace es `https://tu-dominio/t/CODIGO` y muestra el ticket Carta completo, sin enmascarar, en una página React.
+- Para descargar el PDF se pide el DNI registrado o el RUC de la empresa; la validación se hace en servidor con `public_ticket_verify`.
+- El ticket vence a los 30 días calendario (`ticketExpiresAt`).
+- Después del vencimiento se muestra **Producto declarado en abandono** y la nota legal; si fue entregado o cancelado, se muestra ese estado.
+- El abandono es automático a los 30 días. El sistema muestra una alerta desde 7 días antes y bloquea la entrega; el taller puede habilitar una **entrega excepcional** con motivo, usuario y fecha registrados.
+- La página desactiva selección, clic derecho y atajos de impresión/guardado como disuasivo. No se puede impedir una captura del sistema operativo o de una cámara; no es una medida de seguridad garantizada.
+- El PDF se genera en el navegador desde la misma hoja Carta con `html-to-image` + `jsPDF`; el texto queda como imagen.
+
 ---
 
 ## 7. QR de seguimiento, etiqueta y documentos
@@ -366,6 +378,8 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 - **Temas por temporada**: resolución automática por fecha, Navidad con SVG propio, modo manual Fiestas Patrias con Lucide y configuración en Ajustes verificados en navegador (`docs/screens/117-season-dashboard.png`, `docs/screens/118-season-settings.png`, `docs/screens/119-season-fiestas.png`).
 - **Cancelación y enlace corto**: cancelación con motivo, cierre sin reutilizar folio, constancia imprimible y `https://dominio/s/CODIGO` con código de 8 caracteres verificados (`docs/screens/123-cancel-order.png`, `docs/screens/124-cancel-constancia.png`).
 - **Enlace corto con la misma pantalla React**: `/s/CODIGO` carga la app y consulta la API de seguimiento; progreso, historial, contacto y diseño idénticos al enlace largo (`docs/screens/125-short-react-page.png`).
+- **Ticket público**: `/t/CODIGO` muestra la hoja Carta completa, pide DNI/RUC para descargar el PDF y registra el vencimiento (`docs/screens/126-public-ticket.png`).
+- **Ticket vencido**: a los 30 días muestra el aviso de abandono y el PDF legal (`docs/screens/127-ticket-abandoned.png`).
 - **PWA + login offline**: recarga sin red con sesión activa y cuenta local (`docs/screens/109-auth-pwa-offline.png`).
 - **E2E** en navegador real (Chrome headless + CDP):
   - Recepción FG con búsqueda, QR, checklist, diagnóstico, firma y ticket.
@@ -428,6 +442,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 ├── scripts/                      # generador de iconos y QA CDP
 ├── netlify/functions/decolecta.mjs # proxy DNI/RUC (opcional, requiere Functions)
 ├── netlify/functions/track.mjs    # API JSON de seguimiento (y respaldo HTML)
+├── netlify/functions/ticket.mjs   # API del ticket público (datos y verificación DNI/RUC)
 └── docs/screens/                 # capturas de verificación
 ```
 
@@ -460,7 +475,8 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 | Navidad automática ![Temporada Navidad](docs/screens/117-season-dashboard.png) | Configuración de temporadas ![Temporadas](docs/screens/118-season-settings.png) |
 | Fiestas Patrias manual ![Fiestas](docs/screens/119-season-fiestas.png) | Login con temporada ![Login](docs/screens/120-season-login.png) |
 | Cancelación ![Cancelación](docs/screens/123-cancel-order.png) | Constancia de cancelación ![Constancia](docs/screens/124-cancel-constancia.png) |
-| Enlace corto con React ![Enlace corto](docs/screens/125-short-react-page.png) | |
+| Enlace corto con React ![Enlace corto](docs/screens/125-short-react-page.png) | Ticket público Carta ![Ticket público](docs/screens/126-public-ticket.png) |
+| Ticket vencido / abandono ![Abandono](docs/screens/127-ticket-abandoned.png) | Entrega excepcional ![Excepción](docs/screens/128-abandonment-unlock.png) |
 
 ---
 

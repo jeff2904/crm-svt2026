@@ -62,6 +62,8 @@ El script crea tablas, índices, RLS y las funciones:
 - `get_or_create_shop(...)`: vincula la cuenta con su taller.
 - `public_track(token)`: devuelve solo el estado público del servicio para el QR del cliente.
 - `public_track_code(code)`: lo mismo usando el código corto de 8 caracteres.
+- `public_ticket_code(code)`: ticket Carta vigente o estado de abandono/cierre.
+- `public_ticket_verify(code, documento)`: valida DNI/RUC para habilitar el PDF.
 - `claim_folio(...)`: reserva un correlativo atómico por taller para evitar que dos navegadores usen el mismo número.
 - `sync_rows_lww_guard()`: trigger que ignora actualizaciones atrasadas y evita que un navegador con datos viejos pise el branding nuevo.
 
@@ -125,6 +127,16 @@ SUPABASE_ANON_KEY = tu-anon-key
 5. Prueba una orden nueva o abre una existente: el QR y WhatsApp deben mostrar `/s/CODIGO`.
 
 Si dejas la URL base vacía, la app mantiene el enlace largo anterior. Netlify Drop no publica Functions; usa Git o Netlify CLI.
+
+### 2.0.1 Ticket de recepción público
+
+- Vuelve a ejecutar `schema.sql` para crear `public_ticket_code` y `public_ticket_verify`.
+- El enlace `/t/CODIGO` usa la función `netlify/functions/ticket.mjs`; requiere las mismas variables `SUPABASE_URL` y `SUPABASE_ANON_KEY`.
+- Solo las órdenes nuevas tienen ticket público y snapshot de términos/abandono.
+- Para descargar el PDF se valida el DNI/RUC registrado; el PDF se genera en el navegador.
+- A los 30 días calendario el ticket completo vence y se muestra el aviso de abandono con su PDF.
+- El abandono es automático, con alerta desde 7 días antes; la entrega queda bloqueada y se puede habilitar como excepción con motivo.
+- La protección contra capturas es un disuasivo del navegador; no impide capturas del sistema operativo, de otro dispositivo o del PDF descargado.
 
 > La **cuenta local del sistema** (correo/contraseña inicial) es distinta de la **cuenta de Supabase**. La primera protege el acceso al dispositivo; la segunda solo se usa para sincronizar. Puedes usar el mismo correo, pero son contraseñas independientes.
 
@@ -440,6 +452,8 @@ server {
 - [ ] Tema por temporada revisado: fechas, aniversario y modo automático/manual.
 - [ ] Enlace corto `/s/CODIGO` probado con la función `track` y `public_track_code`.
 - [ ] Flujo de cancelación y constancia revisado con el personal.
+- [ ] Ticket público `/t/CODIGO` probado antes y después de los 30 días, con descarga PDF y DNI/RUC.
+- [ ] Alerta de abandono a 7 días y entrega excepcional revisadas con el personal.
 - [ ] Términos y nota legal revisados.
 - [ ] Medios de pago y catálogos cargados.
 - [ ] API DNI/RUC probada con documentos reales.

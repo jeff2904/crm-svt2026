@@ -333,6 +333,156 @@ $$;
 
 grant execute on function public.public_track_code(text) to anon, authenticated;
 
+-- Ticket de recepción público. Solo devuelve datos mientras está vigente;
+-- después del vencimiento devuelve el estado de abandono y la nota legal.
+create or replace function public.public_ticket_code(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_order record;
+  v_settings jsonb;
+  v_expires timestamptz;
+  v_outcome text;
+  v_has_ticket boolean;
+begin
+  select * into v_order
+  from public.sync_rows
+  where entity = 'orders'
+    and deleted = false
+    and upper(data ->> 'publicCode') = upper(trim(p_code))
+  limit 1;
+
+  if not found then return null; end if;
+  v_has_ticket := coalesce((v_order.data ->> 'ticketEnabled')::boolean, false);
+  if not v_has_ticket then return null; end if;
+
+  select data into v_settings
+  from public.sync_rows
+  where entity = 'settings' and deleted = false
+  order by updated_at desc
+  limit 1;
+
+  v_expires := coalesce(
+    nullif(v_order.data ->> 'ticketExpiresAt', '')::timestamptz,
+    (v_order.data ->> 'createdAt')::timestamptz + interval '30 days'
+  );
+  v_outcome := case
+    when now() >= v_expires
+      and v_order.data ->> 'status' in ('entregado', 'cancelado') then v_order.data ->> 'status'
+    when now() >= v_expires then 'abandonado'
+    else 'vigente'
+  end;
+
+  if v_outcome = 'vigente' then
+    return jsonb_build_object(
+      'expired', false,
+      'outcome', 'vigente',
+      'expiresAt', v_expires,
+      'ticket', jsonb_build_object(
+        'folio', v_order.data ->> 'folio',
+        'type', v_order.data ->> 'type',
+        'status', v_order.data ->> 'status',
+        'publicCode', v_order.data ->> 'publicCode',
+        'trackingToken', v_order.data ->> 'trackingToken',
+        'equipmentCode', v_order.data ->> 'equipmentCode',
+        'createdAt', v_order.data ->> 'createdAt',
+        'updatedAt', v_order.data ->> 'updatedAt',
+        'reentry', coalesce((v_order.data ->> 'reentry')::boolean, false),
+        'client', v_order.data -> 'client',
+        'equipment', v_order.data -> 'equipment',
+        'issue', v_order.data ->> 'issue',
+        'accessories', coalesce(v_order.data -> 'accessories', '[]'::jsonb),
+        'observations', v_order.data ->> 'observations',
+        'checklist', coalesce(v_order.data -> 'checklist', '{}'::jsonb),
+        'photoCount', coalesce(jsonb_array_length(v_order.data -> 'photos'), 0),
+        'warrantyInfo', v_order.data -> 'warrantyInfo',
+        'diagnosis', v_order.data -> 'diagnosis',
+        'quote', coalesce(v_order.data -> 'quote', '{"items":[],"labor":0,"discount":0,"agreedTotal":0}'::jsonb),
+        'clientSignatureUrl', v_order.data ->> 'clientSignatureUrl',
+        'clientSignedAt', v_order.data ->> 'clientSignedAt',
+        'acceptedTerms', coalesce((v_order.data ->> 'acceptedTerms')::boolean, false)
+      ),
+      'settings', jsonb_build_object(
+        'business', v_settings -> 'business',
+        'branding', v_settings -> 'branding',
+        'documents', coalesce(v_settings -> 'documents', '{}'::jsonb)
+          || jsonb_build_object(
+            'ticketTerms', coalesce(v_order.data ->> 'ticketTermsSnapshot', v_settings -> 'documents' ->> 'ticketTerms', ''),
+            'abandonmentNote', coalesce(v_order.data ->> 'ticketAbandonmentNoteSnapshot', v_settings -> 'documents' ->> 'abandonmentNote', '')
+          ),
+        'operation', jsonb_build_object(
+          'abandonmentDays', coalesce((v_settings -> 'operation' ->> 'abandonmentDays')::int, 30)
+        ),
+        'integrations', jsonb_build_object(
+          'shortLinkBase', coalesce(v_settings -> 'integrations' ->> 'shortLinkBase', '')
+        )
+      )
+    );
+  end if;
+
+  return jsonb_build_object(
+    'expired', true,
+    'outcome', v_outcome,
+    'expiresAt', v_expires,
+    'abandonment', jsonb_build_object(
+      'folio', v_order.data ->> 'folio',
+      'type', v_order.data ->> 'type',
+      'status', v_order.data ->> 'status',
+      'publicCode', v_order.data ->> 'publicCode',
+      'equipmentCode', v_order.data ->> 'equipmentCode',
+      'createdAt', v_order.data ->> 'createdAt',
+      'deliveredAt', v_order.data ->> 'deliveredAt',
+      'cancelledAt', v_order.data ->> 'cancelledAt',
+      'client', v_order.data -> 'client',
+      'equipment', v_order.data -> 'equipment',
+      'ticketExpiresAt', v_expires
+    ),
+    'settings', jsonb_build_object(
+      'business', v_settings -> 'business',
+      'branding', v_settings -> 'branding',
+      'documents', coalesce(v_settings -> 'documents', '{}'::jsonb)
+        || jsonb_build_object(
+          'ticketTerms', coalesce(v_order.data ->> 'ticketTermsSnapshot', v_settings -> 'documents' ->> 'ticketTerms', ''),
+          'abandonmentNote', coalesce(v_order.data ->> 'ticketAbandonmentNoteSnapshot', v_settings -> 'documents' ->> 'abandonmentNote', '')
+        ),
+      'operation', jsonb_build_object(
+        'abandonmentDays', coalesce((v_settings -> 'operation' ->> 'abandonmentDays')::int, 30)
+      ),
+      'integrations', jsonb_build_object(
+        'shortLinkBase', coalesce(v_settings -> 'integrations' ->> 'shortLinkBase', '')
+      )
+    )
+  );
+end;
+$$;
+
+grant execute on function public.public_ticket_code(text) to anon, authenticated;
+
+-- Verificación del documento registrado para habilitar la descarga del PDF.
+create or replace function public.public_ticket_verify(p_code text, p_doc text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.sync_rows
+    where entity = 'orders'
+      and deleted = false
+      and coalesce((data ->> 'ticketEnabled')::boolean, false) = true
+      and upper(data ->> 'publicCode') = upper(trim(p_code))
+      and coalesce(regexp_replace(data -> 'client' ->> 'docNumber', '\D', '', 'g'), '') <> ''
+      and regexp_replace(data -> 'client' ->> 'docNumber', '\D', '', 'g')
+          = regexp_replace(coalesce(p_doc, ''), '\D', '', 'g')
+  );
+$$;
+
+grant execute on function public.public_ticket_verify(text, text) to anon, authenticated;
+
 create index if not exists sync_rows_order_public_code_idx
   on public.sync_rows ((data ->> 'publicCode'))
   where entity = 'orders' and deleted = false;

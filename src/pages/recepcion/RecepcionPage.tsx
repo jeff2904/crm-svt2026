@@ -24,7 +24,7 @@ import { createIntake, createIntakeBatch, findEquipmentByCode, type BatchIntakeR
 import { claimCloudFolio } from '../../lib/folio'
 import { db } from '../../lib/db'
 import { cn, copyText, formatDate, hasDesktopPointer, money } from '../../lib/utils'
-import { trackingMessage, equipmentUrl, trackingUrlForOrder } from '../../lib/links'
+import { receptionMessage, equipmentUrl, trackingUrlForOrder } from '../../lib/links'
 import { SERVICE_META } from '../../lib/constants'
 import { useSettings } from '../../providers/SettingsProvider'
 import { usePrint } from '../../providers/PrintProvider'
@@ -600,7 +600,7 @@ function BatchSuccessView({
       initialFormat: settings.documents.printFormat,
       formats: ['80', '58', 'letter'],
       render: (format) => <TicketIngreso order={order} settings={settings} format={format} />,
-      whatsapp: { phone: order.client.phone, text: trackingMessage(order, settings), country: settings.integrations.whatsappCountry },
+      whatsapp: { phone: order.client.phone, text: receptionMessage(order, settings), country: settings.integrations.whatsappCountry },
       fileName: `ticket-${order.folio}`,
     })
 
@@ -743,7 +743,7 @@ function SuccessView({
   const { openPrint } = usePrint()
   const toast = useToast()
   const accent = order.type === 'EG' ? 'var(--eg)' : 'var(--fg)'
-  const message = trackingMessage(order, settings)
+  const message = receptionMessage(order, settings)
   const printTicket = () =>
     openPrint({
       title: `Ticket de ingreso ${order.folio}`,
@@ -877,5 +877,6 @@ function SuccessView({
     </div>
   )
 }
+
 
 

@@ -9,9 +9,15 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
-# El enlace corto abre la misma pantalla React de seguimiento.
+# El ticket público usa la misma app; la API entrega los datos.
 [[redirects]]
   from = "/s/:code"
+  to = "/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/t/:code"
   to = "/index.html"
   status = 200
   force = true

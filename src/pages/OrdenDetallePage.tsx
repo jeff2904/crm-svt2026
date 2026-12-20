@@ -44,6 +44,7 @@ import {
   abandonmentInfo,
   daysInShop,
   diagnosisPaid,
+  isAbandonedOrder,
   orderBalance,
   orderCharge,
   orderPaid,
@@ -53,11 +54,12 @@ import {
   suggestedQuoteTotal,
   warrantyDaysFor,
 } from '../lib/order-math'
-import { addOrderPayment, cancelOrder, deliverOrder, markReviewed, moveOrderStatus, registerLiquidation, removeOrderPayment, saveQuote, setDiagnosisDecision, updateOrderData, getOrder } from '../lib/orders'
+import { addOrderPayment, cancelOrder, deliverOrder, markReviewed, moveOrderStatus, registerLiquidation, removeOrderPayment, saveQuote, setDiagnosisDecision, unlockExceptionDelivery, updateOrderData, getOrder } from '../lib/orders'
 import { deleteOrder } from '../lib/orders'
 import { formatDate, formatDateTime, formatDateOnly, formatTime, money, round2, uuid } from '../lib/utils'
 import { deliveryMessage, equipmentUrl, openWhatsApp, readyMessage, trackingMessage, trackingUrlForOrder } from '../lib/links'
 import { useSettings } from '../providers/SettingsProvider'
+import { useAuth } from '../providers/AuthProvider'
 import { usePrint } from '../providers/PrintProvider'
 import { useToast } from '../components/ui/Toast'
 import { useConfirm } from '../components/ui/Modal'
@@ -74,6 +76,7 @@ import { cn } from '../lib/utils'
 export default function OrdenDetallePage() {
   const { id = '' } = useParams()
   const { settings } = useSettings()
+  const { account } = useAuth()
   const navigate = useNavigate()
   const now = useNow()
   const toast = useToast()
@@ -105,6 +108,8 @@ export default function OrdenDetallePage() {
   const [liquidationOpen, setLiquidationOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
+  const [unlockOpen, setUnlockOpen] = useState(false)
+  const [unlockReason, setUnlockReason] = useState('')
   const [photoOpen, setPhotoOpen] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [notesDirty, setNotesDirty] = useState(false)
@@ -121,6 +126,8 @@ export default function OrdenDetallePage() {
   }, [order?.id, order?.workPerformed, order?.repairTechnician])
 
   const abandonment = order ? abandonmentInfo(order, settings) : null
+  const abandoned = order ? isAbandonedOrder(order, settings) : false
+  const deliveryBlocked = Boolean(abandoned && order && !order.deliveryUnlockedAt)
   const alerts = order ? orderAlerts(order, settings, now) : []
 
   const whatsappText = useMemo(() => {
@@ -252,6 +259,13 @@ export default function OrdenDetallePage() {
       toast.success('Servicio cancelado', 'La orden quedó cerrada. El folio se conserva.')
     })
 
+  const confirmUnlock = () =>
+    run('unlock', async () => {
+      await unlockExceptionDelivery(order.id, unlockReason, account?.name || account?.email)
+      setUnlockOpen(false)
+      toast.success('Entrega excepcional habilitada', 'La orden ya puede registrar la entrega.')
+    })
+
   const rejectRepair = async (decision: 'rejected' | 'irreparable') => {
     const ok = await confirm({
       title: decision === 'irreparable' ? '¿Declarar equipo irreparable?' : '¿Registrar rechazo de reparación?',
@@ -339,34 +353,65 @@ export default function OrdenDetallePage() {
         }
       />
 
-      {abandonment && abandonment.level !== 'ok' && !closed && (
-        <div
-          className={cn(
-            'mb-4 flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-3',
-            abandonment.level === 'over' ? 'border-danger/30 bg-danger-soft' : 'border-warn/30 bg-warn-soft',
-          )}
-        >
-          <TriangleAlert className={cn('h-5 w-5 shrink-0', abandonment.level === 'over' ? 'text-danger' : 'text-warn')} />
+      {abandonment && abandonment.level === 'warning' && !closed && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-warn/30 bg-warn-soft px-4 py-3">
+          <TriangleAlert className="h-5 w-5 shrink-0 text-warn" />
           <div className="min-w-0 flex-1">
-            <p className={cn('text-[12.5px] font-bold', abandonment.level === 'over' ? 'text-danger' : 'text-warn')}>
-              {abandonment.level === 'over'
-                ? `Equipo con ${abandonment.days} días en taller · supera el plazo de ${abandonment.limit} días`
-                : `Faltan ${abandonment.remaining} días para el plazo de abandono (${abandonment.limit} días)`}
+            <p className="text-[12.5px] font-bold text-warn">
+              Faltan {abandonment.remaining} días para el plazo de abandono ({abandonment.limit} días)
             </p>
             <p className="text-[11.5px] text-muted">
-              {abandonment.level === 'over'
-                ? 'Puedes generar la constancia de abandono con el texto legal configurado.'
-                : 'Contacta al cliente y deja registro de la comunicación.'}
+              Contacta al cliente y deja registro de la comunicación. Si no se presenta, el equipo se declarará en abandono.
             </p>
           </div>
-          <Button
-            variant={abandonment.level === 'over' ? 'danger' : 'secondary'}
-            size="sm"
-            leftIcon={FileText}
-            onClick={printAbandonment}
-          >
+          <Button variant="secondary" size="sm" leftIcon={FileText} onClick={printAbandonment}>
             Constancia
           </Button>
+        </div>
+      )}
+
+      {abandoned && !order.deliveredAt && (
+        <div className="mb-4 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3">
+          <div className="flex flex-wrap items-start gap-3">
+            <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[12.5px] font-bold text-danger">Producto declarado en abandono</p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
+                {(order.ticketAbandonmentNoteSnapshot || settings.documents.abandonmentNote).replace(
+                  /\{dias\}/g,
+                  String(abandonment?.limit || settings.operation.abandonmentDays || 30),
+                )}
+              </p>
+              {order.deliveryUnlockedAt ? (
+                <p className="mt-2 rounded-lg bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink">
+                  Entrega excepcional habilitada{order.deliveryUnlockedBy ? ` por ${order.deliveryUnlockedBy}` : ''}:{' '}
+                  {order.deliveryUnlockReason}
+                </p>
+              ) : (
+                <p className="mt-2 text-[11px] text-muted">
+                  La entrega está bloqueada. Si el cliente se presenta, habilita una entrega excepcional con motivo.
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" leftIcon={FileText} onClick={printAbandonment}>
+                Constancia
+              </Button>
+              {!order.deliveryUnlockedAt && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  leftIcon={Truck}
+                  onClick={() => {
+                    setUnlockReason('')
+                    setUnlockOpen(true)
+                  }}
+                >
+                  Habilitar entrega excepcional
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -893,7 +938,7 @@ export default function OrdenDetallePage() {
             </div>
 
             <div className="space-y-2 border-t border-line p-3">
-              {!closed && (
+              {!closed && !abandoned && (
                 <>
                   <StatusActions
                     order={order}
@@ -933,19 +978,23 @@ export default function OrdenDetallePage() {
                 </div>
               )}
 
-              {(closed || order.status === 'listo') && (
+              {(closed || order.status === 'listo' || (abandoned && order.deliveryUnlockedAt)) && (
                 <Button
                   variant="success"
                   fullWidth
                   leftIcon={Truck}
                   onClick={() => setDeliveryOpen(true)}
-                  disabled={Boolean(order.deliveredAt)}
+                  disabled={Boolean(order.deliveredAt) || deliveryBlocked}
                 >
                   {order.deliveredAt
                     ? 'Equipo entregado'
-                    : order.status === 'cancelado'
-                      ? 'Registrar entrega del equipo'
-                      : 'Entregar equipo'}
+                    : deliveryBlocked
+                      ? 'Entrega bloqueada por abandono'
+                      : order.status === 'cancelado'
+                        ? 'Registrar entrega del equipo'
+                        : order.deliveryUnlockedAt
+                          ? 'Entregar equipo (excepcional)'
+                          : 'Entregar equipo'}
                 </Button>
               )}
 
@@ -1079,6 +1128,43 @@ export default function OrdenDetallePage() {
           <p className="rounded-xl bg-canvas px-3 py-2 text-[11px] leading-relaxed text-muted">
             Si hubo cobro o devolución, regístralo en Caja. La orden quedará cerrada con constancia y el diagnóstico pagado se
             conserva como ingreso.
+          </p>
+        </div>
+      </Modal>
+      <Modal
+        open={unlockOpen}
+        onClose={() => setUnlockOpen(false)}
+        title="Habilitar entrega excepcional"
+        description="La orden ya superó el plazo de abandono. Registra el motivo antes de permitir la entrega."
+        size="sm"
+        icon={Truck}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setUnlockOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              loading={busy === 'unlock'}
+              disabled={!unlockReason.trim()}
+              onClick={() => void confirmUnlock()}
+            >
+              Habilitar entrega
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field label="Motivo de la excepción" required>
+            <Textarea
+              rows={3}
+              value={unlockReason}
+              onChange={(e) => setUnlockReason(e.target.value)}
+              placeholder="Ej. El cliente se presentó fuera de plazo y se acordó la entrega."
+            />
+          </Field>
+          <p className="rounded-xl bg-canvas px-3 py-2 text-[11px] leading-relaxed text-muted">
+            Quedará registrado el usuario, la fecha y el motivo. La entrega se marcará como excepcional después de abandono.
           </p>
         </div>
       </Modal>

@@ -25,6 +25,7 @@ import CajaPage from './pages/CajaPage'
 import ReportesPage from './pages/ReportesPage'
 import SettingsPage from './pages/SettingsPage'
 import SeguimientoPage from './pages/SeguimientoPage'
+import TicketPublicPage from './pages/TicketPublicPage'
 import EquipoPage from './pages/EquipoPage'
 import { Button } from './components/ui/Button'
 
@@ -105,6 +106,7 @@ export default function App() {
                   <PrintProvider>
                     <Routes>
                     <Route path="/s/:token" element={<SeguimientoPage />} />
+                    <Route path="/t/:token" element={<TicketPublicPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/setup" element={<SetupPage />} />
                     <Route path="/recuperar" element={<RecoveryPage />} />

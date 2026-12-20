@@ -15,7 +15,7 @@ import type {
 } from './types'
 import { normalizeDoc, nowIso, notifyDataChange, randomPublicCode, round2, uuid } from './utils'
 import { paymentTransaction } from './ledger'
-import { suggestedQuoteTotal, warrantyDaysFor } from './order-math'
+import { isAbandonedOrder, isDeliveryBlocked, suggestedQuoteTotal, warrantyDaysFor } from './order-math'
 import type { FolioClaim } from './folio'
 
 export interface IntakeFolioOptions {
@@ -337,6 +337,10 @@ export async function createIntake(input: IntakeInput, folios?: IntakeFolioOptio
         clientSignatureUrl: input.clientSignatureUrl,
         clientSignedAt: input.clientSignatureUrl ? now : undefined,
         acceptedTerms: input.acceptedTerms,
+        ticketEnabled: true,
+        ticketExpiresAt: new Date(Date.now() + Math.max(1, settings.operation.abandonmentDays || 30) * 86_400_000).toISOString(),
+        ticketTermsSnapshot: settings.documents.ticketTerms,
+        ticketAbandonmentNoteSnapshot: settings.documents.abandonmentNote,
         notes: input.notes,
         createdAt: now,
         updatedAt: now,
@@ -554,6 +558,10 @@ async function createOrderForBatchItem(params: {
     clientSignatureUrl: input.clientSignatureUrl,
     clientSignedAt: input.clientSignatureUrl ? now : undefined,
     acceptedTerms: input.acceptedTerms,
+    ticketEnabled: true,
+    ticketExpiresAt: new Date(Date.now() + Math.max(1, settings.operation.abandonmentDays || 30) * 86_400_000).toISOString(),
+    ticketTermsSnapshot: settings.documents.ticketTerms,
+    ticketAbandonmentNoteSnapshot: settings.documents.abandonmentNote,
     notes: input.notes,
     createdAt: now,
     updatedAt: now,
@@ -883,6 +891,30 @@ export async function removeOrderPayment(orderId: string, paymentId: string): Pr
   })
 }
 
+export async function unlockExceptionDelivery(orderId: string, reason: string, unlockedBy?: string): Promise<void> {
+  const order = await db.orders.get(orderId)
+  if (!order) throw new Error('Orden no encontrada')
+  if (order.deliveredAt || order.status === 'entregado' || order.status === 'cancelado') {
+    throw new Error('La orden ya está cerrada o entregada.')
+  }
+  const cleanReason = reason.trim()
+  if (!cleanReason) throw new Error('Indica el motivo de la entrega excepcional.')
+  const settings = (await db.settings.get(SETTINGS_ID)) ?? createDefaultSettings()
+  if (!isAbandonedOrder(order, settings)) {
+    throw new Error('La orden todavía no está en abandono.')
+  }
+  const now = nowIso()
+  await db.orders.put({
+    ...order,
+    deliveryUnlockedAt: now,
+    deliveryUnlockedBy: unlockedBy?.trim() || undefined,
+    deliveryUnlockReason: cleanReason,
+    statusHistory: touchHistory(order, order.status, `Entrega excepcional habilitada: ${cleanReason}`),
+    updatedAt: now,
+  })
+  notifyDataChange()
+}
+
 export async function deliverOrder(
   orderId: string,
   input: {
@@ -899,6 +931,9 @@ export async function deliverOrder(
     const order = await db.orders.get(orderId)
     if (!order) throw new Error('Orden no encontrada')
     const settings = (await db.settings.get(SETTINGS_ID)) ?? createDefaultSettings()
+    if (isDeliveryBlocked(order, settings)) {
+      throw new Error('El equipo está declarado en abandono. Habilita una entrega excepcional para continuar.')
+    }
     const now = nowIso()
     const isCancelled = order.status === 'cancelado'
     const isRepair = !isCancelled && order.type === 'FG' && order.diagnosis.decision === 'accepted'
