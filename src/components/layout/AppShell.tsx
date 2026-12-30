@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
@@ -201,11 +201,8 @@ export function AppShell() {
   }, [location.pathname])
 
   useEffect(() => {
-    document.body.style.overflow = moreOpen ? 'hidden' : ''
-    return () => {
-      document.body.style.overflow = ''
-    }
-  }, [moreOpen])
+    setMoreOpen(false)
+  }, [location.pathname])
 
   const navItems = useMemo(
     () =>

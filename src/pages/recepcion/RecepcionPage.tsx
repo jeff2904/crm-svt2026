@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -388,7 +388,8 @@ export default function RecepcionPage() {
     setErrors({})
     setPrefilled(null)
     setSearchParams({}, { replace: true })
-    window.scrollTo({ top: 0 })
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    window.requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0 }))
   }
 
   if (created) {

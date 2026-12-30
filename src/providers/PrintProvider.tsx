@@ -10,15 +10,16 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { useLocation } from 'react-router-dom'
 import { toPng } from 'html-to-image'
-import { Download, MessageCircle, Printer, Share2 } from 'lucide-react'
+import { Copy, Download, MessageCircle, Printer, Share2 } from 'lucide-react'
 import type { PrintFormat } from '../lib/types'
 import { Button } from '../components/ui/Button'
+import { Field, Input, Segmented } from '../components/ui/Field'
 import { Modal } from '../components/ui/Modal'
-import { Segmented } from '../components/ui/Field'
 import { useToast } from '../components/ui/Toast'
 import { openWhatsApp } from '../lib/links'
-import { downloadDataUrl } from '../lib/utils'
+import { copyText, downloadDataUrl } from '../lib/utils'
 import { PRINT_FORMAT_META } from '../lib/constants'
 
 export interface PrintRequest {
@@ -93,12 +94,20 @@ function PrintPreview({ node, format }: { node: ReactNode; format: PrintFormat }
 }
 
 export function PrintProvider({ children }: { children: ReactNode }) {
+  const location = useLocation()
   const [request, setRequest] = useState<PrintRequest | null>(null)
   const [format, setFormat] = useState<PrintFormat>('80')
   const [printing, setPrinting] = useState<{ format: PrintFormat; node: ReactNode; key: number; title: string } | null>(null)
   const [busy, setBusy] = useState<'png' | 'share' | null>(null)
   const captureRef = useRef<HTMLDivElement>(null)
   const toast = useToast()
+
+  // El modal es global: si el usuario cambia de pantalla mientras estaba abierto,
+  // debe cerrarse para no dejar el scroll del documento bloqueado.
+  useEffect(() => {
+    setRequest(null)
+    setPrinting(null)
+  }, [location.pathname])
 
   const openPrint = useCallback((req: PrintRequest) => {
     setRequest(req)
@@ -266,6 +275,24 @@ export function PrintProvider({ children }: { children: ReactNode }) {
           }
         >
           <div className="space-y-3">
+            {request.whatsapp?.phone && (
+              <div className="flex flex-col gap-2 rounded-xl border border-line bg-canvas/60 p-3 sm:flex-row sm:items-end">
+                <Field label="Número del cliente" hint="No editable. Cópialo para escribirle por WhatsApp." className="min-w-0 flex-1">
+                  <Input readOnly value={request.whatsapp.phone} className="font-mono" />
+                </Field>
+                <Button
+                  variant="secondary"
+                  leftIcon={Copy}
+                  onClick={async () => {
+                    const ok = await copyText(request.whatsapp!.phone)
+                    if (ok) toast.success('Número copiado')
+                    else toast.error('No se pudo copiar el número')
+                  }}
+                >
+                  Copiar número
+                </Button>
+              </div>
+            )}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Segmented
                 value={format}

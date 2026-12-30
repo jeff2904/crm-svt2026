@@ -259,7 +259,10 @@ export async function runSync(settings: Settings): Promise<SyncResult> {
       Boolean(push.settingsAt) &&
       currentSettings?.updatedAt !== push.settingsAt
 
-    const lastPushedAt = [meta?.lastPushedAt, push.maxAt, pull.maxAt]
+    // El cursor de subida solo debe avanzar con lo que realmente se subió.
+    // Mezclarlo con pull.maxAt podía saltar cambios locales si otro equipo
+    // tenía el reloj adelantado.
+    const lastPushedAt = [meta?.lastPushedAt, push.maxAt]
       .filter(Boolean)
       .map((v) => new Date(v as string).toISOString())
       .sort()

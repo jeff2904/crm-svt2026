@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+﻿import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { lockBodyScroll, unlockBodyScroll } from '../../lib/scroll-lock'
 import { Button } from './Button'
 
 type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | 'full'
@@ -46,14 +47,17 @@ export function Modal({
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const restoreRef = useRef<Element | null>(null)
+  const onCloseRef = useRef(onClose)
+  const dismissibleRef = useRef(dismissible)
+  onCloseRef.current = onClose
+  dismissibleRef.current = dismissible
 
   useEffect(() => {
     if (!open) return
     restoreRef.current = document.activeElement
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    lockBodyScroll()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && dismissible) onClose()
+      if (e.key === 'Escape' && dismissibleRef.current) onCloseRef.current()
       if (e.key === 'Tab' && panelRef.current) {
         const focusables = panelRef.current.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -78,11 +82,11 @@ export function Modal({
     }, 60)
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prevOverflow
+      unlockBodyScroll()
       clearTimeout(t)
       ;(restoreRef.current as HTMLElement | null)?.focus?.()
     }
-  }, [open, dismissible, onClose])
+  }, [open])
 
   if (!open) return null
 
@@ -211,3 +215,4 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 export function useConfirm() {
   return useContext(ConfirmContext)
 }
+

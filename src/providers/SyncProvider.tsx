@@ -197,7 +197,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     const initial = setTimeout(() => void doSyncRef.current(), 2500)
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) void doSyncRef.current()
-    }, 5_000)
+    }, 15_000)
     return () => {
       clearTimeout(initial)
       clearInterval(interval)

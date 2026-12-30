@@ -100,7 +100,7 @@ En la app:
 
 La configuración de Supabase **no se sincroniza** (por seguridad). En un segundo dispositivo debes volver a pegar URL y anon key, e iniciar sesión con la misma cuenta. El resto de datos sí se descarga.
 
-> **Tiempo real:** Realtime Broadcast avisa a los demás navegadores después de cada push; además hay polling cada 5 s, sincronización al volver a la pestaña y push inmediato al detectar un cambio local. Los cambios de color/configuración y las órdenes nuevas deben verse en segundos.
+> **Tiempo real:** Realtime Broadcast avisa a los demás navegadores después de cada push; además hay polling cada 15 s, sincronización al volver a la pestaña y push inmediato al detectar un cambio local. Los cambios de color/configuración y las órdenes nuevas deben verse en segundos.
 >
 > **Branding:** si un equipo tiene una edición local pendiente, la sube antes de aplicar la nube. Si no hay edición pendiente, la configuración de la nube manda. El trigger `sync_rows_lww_guard` evita que un equipo con datos atrasados pise un cambio más nuevo.
 >

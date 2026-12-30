@@ -137,8 +137,10 @@ function useSectionSave() {
     try {
       await update(mutator)
       toast.success(message)
+      return true
     } catch (error) {
       toast.error('No se pudo guardar', error instanceof Error ? error.message : undefined)
+      return false
     } finally {
       setSaving(false)
     }
@@ -153,12 +155,16 @@ function BusinessSection() {
   const { settings } = useSettings()
   const { saving, save } = useSectionSave()
   const [business, setBusiness] = useState(() => ({ ...settings.business }))
+  const [businessDirty, setBusinessDirty] = useState(false)
 
   useEffect(() => {
-    setBusiness({ ...settings.business })
-  }, [settings.updatedAt])
+    if (!businessDirty) setBusiness({ ...settings.business })
+  }, [settings.updatedAt, businessDirty])
 
-  const set = (patch: Partial<typeof business>) => setBusiness((prev) => ({ ...prev, ...patch }))
+  const set = (patch: Partial<typeof business>) => {
+    setBusiness((prev) => ({ ...prev, ...patch }))
+    setBusinessDirty(true)
+  }
 
   return (
     <>
@@ -198,7 +204,15 @@ function BusinessSection() {
             <Textarea rows={2} value={business.schedule} onChange={(e) => set({ schedule: e.target.value })} />
           </Field>
         </div>
-        <SaveRow saving={saving} onSave={() => save((draft) => { draft.business = business })} />
+        <SaveRow
+          saving={saving}
+          onSave={async () => {
+            const ok = await save((draft) => {
+              draft.business = business
+            }, 'Ajustes guardados')
+            if (ok) setBusinessDirty(false)
+          }}
+        />
       </SectionCard>
 
       <SectionCard title="Marca blanca" description="Cambia la identidad sin tocar el código. El nombre se usa en la app, el título del navegador y los documentos." icon={Sparkles}>
@@ -219,15 +233,19 @@ function BrandSection() {
   const toast = useToast()
   const { saving, save } = useSectionSave()
   const [brand, setBrand] = useState(() => ({ ...settings.branding }))
+  const [brandDirty, setBrandDirty] = useState(false)
   const logoRef = useRef<HTMLInputElement>(null)
   const sealRef = useRef<HTMLInputElement>(null)
 
-  // Si el branding llega por sync desde otro navegador, refresca el formulario.
+  // Si el branding llega por sync, refresca solo cuando no hay cambios sin guardar.
   useEffect(() => {
-    setBrand({ ...settings.branding })
-  }, [settings.updatedAt])
+    if (!brandDirty) setBrand({ ...settings.branding })
+  }, [settings.updatedAt, brandDirty])
 
-  const set = (patch: Partial<typeof brand>) => setBrand((prev) => ({ ...prev, ...patch }))
+  const set = (patch: Partial<typeof brand>) => {
+    setBrand((prev) => ({ ...prev, ...patch }))
+    setBrandDirty(true)
+  }
 
   const upload = async (file: File | undefined, kind: 'logo' | 'seal') => {
     if (!file) return
@@ -298,7 +316,10 @@ function BrandSection() {
             variant="secondary"
             size="sm"
             leftIcon={RefreshCw}
-            onClick={() => setBrand((prev) => ({ ...prev, brandColor: '#4f46e5', egColor: '#059669', fgColor: '#2563eb' }))}
+            onClick={() => {
+              setBrand((prev) => ({ ...prev, brandColor: '#4f46e5', egColor: '#059669', fgColor: '#2563eb' }))
+              setBrandDirty(true)
+            }}
           >
             Restablecer paleta
           </Button>
@@ -314,7 +335,18 @@ function BrandSection() {
             Vista previa
           </Button>
         </div>
-        <SaveRow saving={saving} onSave={() => save((draft) => { draft.branding = { ...draft.branding, ...brand, theme: draft.branding.theme } }, 'Marca actualizada')} />
+        <SaveRow
+          saving={saving}
+          onSave={async () => {
+            const ok = await save(
+              (draft) => {
+                draft.branding = { ...draft.branding, ...brand, theme: draft.branding.theme }
+              },
+              'Marca actualizada',
+            )
+            if (ok) setBrandDirty(false)
+          }}
+        />
       </SectionCard>
 
       <SectionCard title="Logo y sello del taller" description="Se estampan en tickets, actas y reportes." icon={Image}>
@@ -404,7 +436,18 @@ function BrandSection() {
           </div>
           <Switch checked={brand.showLogoOnTicket} onCheckedChange={(checked) => set({ showLogoOnTicket: checked })} />
         </div>
-        <SaveRow saving={saving} onSave={() => save((draft) => { draft.branding = { ...draft.branding, ...brand, theme: draft.branding.theme } }, 'Branding actualizado')} />
+        <SaveRow
+          saving={saving}
+          onSave={async () => {
+            const ok = await save(
+              (draft) => {
+                draft.branding = { ...draft.branding, ...brand, theme: draft.branding.theme }
+              },
+              'Branding actualizado',
+            )
+            if (ok) setBrandDirty(false)
+          }}
+        />
       </SectionCard>
     </>
   )
@@ -446,27 +489,38 @@ function OperationSection() {
   const [pricing, setPricing] = useState(() => ({ ...settings.pricing }))
   const [counters, setCounters] = useState(() => JSON.parse(JSON.stringify(settings.counters)) as Settings['counters'])
   const [holidayDraft, setHolidayDraft] = useState('')
+  const [operationDirty, setOperationDirty] = useState(false)
 
-  // Refresca catálogos/alertas si otro navegador guardó cambios.
+  // Refresca catálogos/alertas solo si no hay cambios pendientes.
   useEffect(() => {
+    if (operationDirty) return
     const raw = JSON.parse(JSON.stringify(settings.operation)) as Settings['operation']
     const defaults = createDefaultSettings().operation.alerts
     setOperation({ ...raw, alerts: { ...defaults, ...(raw.alerts || {}) } })
     setPricing({ ...settings.pricing })
     setCounters(JSON.parse(JSON.stringify(settings.counters)) as Settings['counters'])
-  }, [settings.updatedAt])
+  }, [settings.updatedAt, operationDirty])
 
-  const set = (patch: Partial<typeof operation>) => setOperation((prev) => ({ ...prev, ...patch }))
-  const setAlert = (patch: Partial<Settings['operation']['alerts']>) =>
+  const set = (patch: Partial<typeof operation>) => {
+    setOperation((prev) => ({ ...prev, ...patch }))
+    setOperationDirty(true)
+  }
+  const setAlert = (patch: Partial<Settings['operation']['alerts']>) => {
     setOperation((prev) => ({ ...prev, alerts: { ...prev.alerts, ...patch } }))
-  const setCounter = (kind: keyof Settings['counters'], patch: Partial<CounterConfig>) =>
+    setOperationDirty(true)
+  }
+  const setCounter = (kind: keyof Settings['counters'], patch: Partial<CounterConfig>) => {
     setCounters((prev) => ({ ...prev, [kind]: { ...prev[kind], ...patch } }))
+    setOperationDirty(true)
+  }
 
-  const setPayment = (id: string, patch: Partial<PaymentMethodConfig>) =>
+  const setPayment = (id: string, patch: Partial<PaymentMethodConfig>) => {
     setOperation((prev) => ({
       ...prev,
       paymentMethods: prev.paymentMethods.map((m) => (m.id === id ? { ...m, ...patch } : m)),
     }))
+    setOperationDirty(true)
+  }
 
   return (
     <>
@@ -506,7 +560,13 @@ function OperationSection() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => setOperation((prev) => ({ ...prev, paymentMethods: [...prev.paymentMethods, { id: `metodo_${prev.paymentMethods.length + 1}`, label: 'Nuevo medio', enabled: true }] }))}
+              onClick={() => {
+                setOperation((prev) => ({
+                  ...prev,
+                  paymentMethods: [...prev.paymentMethods, { id: `metodo_${prev.paymentMethods.length + 1}`, label: 'Nuevo medio', enabled: true }],
+                }))
+                setOperationDirty(true)
+              }}
             >
               + Agregar medio
             </Button>
@@ -517,10 +577,22 @@ function OperationSection() {
       <SectionCard title="Tarifas y plazos" description="Valores por defecto del flujo de servicios." icon={Wallet}>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Diagnóstico por defecto (FG)">
-            <MoneyInput value={pricing.diagnosticFee} onValueChange={(value) => setPricing((prev) => ({ ...prev, diagnosticFee: value }))} />
+            <MoneyInput
+              value={pricing.diagnosticFee}
+              onValueChange={(value) => {
+                setPricing((prev) => ({ ...prev, diagnosticFee: value }))
+                setOperationDirty(true)
+              }}
+            />
           </Field>
           <Field label="Mano de obra por defecto">
-            <MoneyInput value={pricing.defaultLabor} onValueChange={(value) => setPricing((prev) => ({ ...prev, defaultLabor: value }))} />
+            <MoneyInput
+              value={pricing.defaultLabor}
+              onValueChange={(value) => {
+                setPricing((prev) => ({ ...prev, defaultLabor: value }))
+                setOperationDirty(true)
+              }}
+            />
           </Field>
           <Field label="Garantía FG (días)">
             <Input
@@ -630,13 +702,14 @@ function OperationSection() {
         </div>
         <SaveRow
           saving={saving}
-          onSave={() =>
-            save((draft) => {
+          onSave={async () => {
+            const ok = await save((draft) => {
               draft.operation = operation
               draft.pricing = pricing
               draft.counters = counters
             }, 'Operación guardada')
-          }
+            if (ok) setOperationDirty(false)
+          }}
         />
       </SectionCard>
 
@@ -673,13 +746,14 @@ function OperationSection() {
         </div>
         <SaveRow
           saving={saving}
-          onSave={() =>
-            save((draft) => {
+          onSave={async () => {
+            const ok = await save((draft) => {
               draft.operation = operation
               draft.pricing = pricing
               draft.counters = counters
             }, 'Operación guardada')
-          }
+            if (ok) setOperationDirty(false)
+          }}
         />
       </SectionCard>
     </>
@@ -1261,6 +1335,7 @@ function SecuritySection() {
   const toast = useToast()
   const navigate = useNavigate()
   const [minutes, setMinutes] = useState(settings.security?.autoLockMinutes ?? 15)
+  const [minutesDirty, setMinutesDirty] = useState(false)
   const [savingLock, setSavingLock] = useState(false)
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -1271,8 +1346,8 @@ function SecuritySection() {
   const [codeConfirmed, setCodeConfirmed] = useState(false)
 
   useEffect(() => {
-    setMinutes(settings.security?.autoLockMinutes ?? 15)
-  }, [settings.security?.autoLockMinutes])
+    if (!minutesDirty) setMinutes(settings.security?.autoLockMinutes ?? 15)
+  }, [settings.security?.autoLockMinutes, minutesDirty])
 
   useEffect(() => {
     if (!newCode || codeConfirmed) return
@@ -1290,6 +1365,7 @@ function SecuritySection() {
       await update((draft) => {
         draft.security.autoLockMinutes = minutes
       })
+      setMinutesDirty(false)
       toast.success('Bloqueo actualizado', minutes === 0 ? 'La sesión no se bloqueará automáticamente.' : `Se bloqueará tras ${minutes} minutos de inactividad.`)
     } finally {
       setSavingLock(false)
@@ -1364,7 +1440,10 @@ function SecuritySection() {
         <Field label="Bloquear la sesión después de" hint="Al bloquearse, se pedirá la contraseña para volver a entrar.">
           <Select
             value={String(minutes)}
-            onValueChange={(value) => setMinutes(Number(value))}
+            onValueChange={(value) => {
+              setMinutes(Number(value))
+              setMinutesDirty(true)
+            }}
             options={[
               { value: '0', label: 'Nunca' },
               { value: '5', label: '5 minutos' },

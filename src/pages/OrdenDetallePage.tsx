@@ -120,10 +120,10 @@ export default function OrdenDetallePage() {
 
   useEffect(() => {
     if (!order) return
+    if (workDirty) return
     setWorkPerformed(order.workPerformed || '')
     setRepairTechnician(order.repairTechnician || '')
-    setWorkDirty(false)
-  }, [order?.id, order?.workPerformed, order?.repairTechnician])
+  }, [order?.id, order?.workPerformed, order?.repairTechnician, workDirty])
 
   const abandonment = order ? abandonmentInfo(order, settings) : null
   const abandoned = order ? isAbandonedOrder(order, settings) : false
