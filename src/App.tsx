@@ -28,6 +28,7 @@ import SeguimientoPage from './pages/SeguimientoPage'
 import TicketPublicPage from './pages/TicketPublicPage'
 import EquipoPage from './pages/EquipoPage'
 import { Button } from './components/ui/Button'
+import { PwaUpdatePrompt } from './components/ui/PwaUpdatePrompt'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null }
@@ -128,6 +129,7 @@ export default function App() {
                     </Route>
                     <Route path="*" element={<NotFoundPage />} />
                   </Routes>
+                  <PwaUpdatePrompt />
                 </PrintProvider>
               </SyncProvider>
               </AuthProvider>

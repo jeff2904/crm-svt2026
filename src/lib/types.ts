@@ -124,6 +124,11 @@ export interface Settings {
     equipmentTypes: string[]
     accessories: string[]
     paymentMethods: PaymentMethodConfig[]
+    yapeQr: {
+      dataUrl: string | null
+      holder: string
+      note: string
+    }
     defaultWarrantyDays: number
     abandonmentDays: number
     alerts: {

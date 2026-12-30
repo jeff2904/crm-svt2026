@@ -480,6 +480,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 // ==================================================================
 function OperationSection() {
   const { settings } = useSettings()
+  const toast = useToast()
   const { saving, save } = useSectionSave()
   const [operation, setOperation] = useState(() => {
     const raw = JSON.parse(JSON.stringify(settings.operation)) as Settings['operation']
@@ -490,6 +491,7 @@ function OperationSection() {
   const [counters, setCounters] = useState(() => JSON.parse(JSON.stringify(settings.counters)) as Settings['counters'])
   const [holidayDraft, setHolidayDraft] = useState('')
   const [operationDirty, setOperationDirty] = useState(false)
+  const qrRef = useRef<HTMLInputElement>(null)
 
   // Refresca catálogos/alertas solo si no hay cambios pendientes.
   useEffect(() => {
@@ -520,6 +522,23 @@ function OperationSection() {
       paymentMethods: prev.paymentMethods.map((m) => (m.id === id ? { ...m, ...patch } : m)),
     }))
     setOperationDirty(true)
+  }
+
+  const yapeQr = operation.yapeQr || {
+    dataUrl: null,
+    holder: '',
+    note: 'Escanea el QR y paga el monto indicado. Luego muestra tu constancia.',
+  }
+
+  const uploadYapeQr = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const dataUrl = await compressImage(file, 700, 0.95)
+      set({ yapeQr: { ...yapeQr, dataUrl } })
+      toast.success('QR de Yape cargado', 'Pulsa Guardar cambios para conservarlo.')
+    } catch {
+      toast.error('No se pudo procesar la imagen del QR')
+    }
   }
 
   return (
@@ -756,12 +775,81 @@ function OperationSection() {
           }}
         />
       </SectionCard>
+
+      <SectionCard
+        title="QR de Yape para cobros"
+        description="Se muestra en el modal de pago cuando el cliente elige Yape."
+        icon={Wallet}
+      >
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <div className="flex h-44 w-44 shrink-0 items-center justify-center rounded-2xl border border-line bg-white p-3">
+            {yapeQr.dataUrl ? (
+              <img src={yapeQr.dataUrl} alt="QR de Yape" className="max-h-full max-w-full object-contain" />
+            ) : (
+              <div className="text-center text-[11px] text-faint">Sin QR cargado</div>
+            )}
+          </div>
+          <div className="min-w-0 flex-1 space-y-3">
+            <input
+              ref={qrRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                void uploadYapeQr(e.target.files?.[0])
+                e.target.value = ''
+              }}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" leftIcon={Upload} onClick={() => qrRef.current?.click()}>
+                {yapeQr.dataUrl ? 'Cambiar QR' : 'Subir QR'}
+              </Button>
+              {yapeQr.dataUrl && (
+                <Button
+                  variant="ghost"
+                  leftIcon={Trash2}
+                  className="text-danger hover:bg-danger-soft"
+                  onClick={() => set({ yapeQr: { ...yapeQr, dataUrl: null } })}
+                >
+                  Quitar QR
+                </Button>
+              )}
+            </div>
+            <Field label="Titular o número de Yape" hint="Se muestra debajo del QR.">
+              <Input
+                value={yapeQr.holder}
+                onChange={(e) => set({ yapeQr: { ...yapeQr, holder: e.target.value } })}
+                placeholder="Ej. SERVITEC R&J · 923 835 011"
+              />
+            </Field>
+            <Field label="Indicación para el cliente" hint="Texto breve que aparece junto al monto.">
+              <Textarea
+                rows={2}
+                value={yapeQr.note}
+                onChange={(e) => set({ yapeQr: { ...yapeQr, note: e.target.value } })}
+              />
+            </Field>
+            <p className="rounded-xl bg-canvas px-3 py-2 text-[11px] leading-relaxed text-muted">
+              El QR es una imagen estática: el monto no viene incluido en el código. La app muestra el monto a pagar para que el
+              cliente lo escriba en Yape.
+            </p>
+          </div>
+        </div>
+        <SaveRow
+          saving={saving}
+          onSave={async () => {
+            const ok = await save((draft) => {
+              draft.operation = operation
+              draft.pricing = pricing
+              draft.counters = counters
+            }, 'QR de Yape guardado')
+            if (ok) setOperationDirty(false)
+          }}
+        />
+      </SectionCard>
     </>
   )
 }
-
-// ==================================================================
-// DOCUMENTS
 // ==================================================================
 function DocumentsSection() {
   const { settings } = useSettings()

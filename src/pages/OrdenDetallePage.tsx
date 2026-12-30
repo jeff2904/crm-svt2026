@@ -1577,6 +1577,43 @@ function PaymentModal({
             />
           </Field>
         </div>
+        {method === 'yape' && amount > 0 && (
+          <div className="rounded-2xl border border-line bg-canvas p-3">
+            {settings.operation.yapeQr?.dataUrl ? (
+              <div className="flex flex-col items-center gap-3">
+                <div className="rounded-2xl border border-line bg-white p-3">
+                  <img
+                    src={settings.operation.yapeQr.dataUrl}
+                    alt="QR de Yape"
+                    className="h-44 w-44 object-contain"
+                  />
+                </div>
+                <div className="text-center">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-faint">Pagar con Yape</p>
+                  <p className="mt-0.5 font-display text-[26px] font-extrabold text-ink">{money(amount)}</p>
+                  <p className="mt-1 text-[11px] text-muted">
+                    Saldo antes del pago: {money(balance)}
+                    {amount < balance ? ` · Saldo después: ${money(round2(balance - amount))}` : ''}
+                  </p>
+                </div>
+                {settings.operation.yapeQr.holder && (
+                  <p className="text-center text-[11px] font-semibold text-muted">{settings.operation.yapeQr.holder}</p>
+                )}
+                {settings.operation.yapeQr.note && (
+                  <p className="text-center text-[11px] leading-relaxed text-muted">{settings.operation.yapeQr.note}</p>
+                )}
+                <p className="rounded-lg bg-warn-soft px-3 py-2 text-center text-[10.5px] leading-relaxed text-warn">
+                  El QR es estático: el cliente debe escribir el monto mostrado. Verifica el abono en Yape antes de registrar el
+                  pago.
+                </p>
+              </div>
+            ) : (
+              <p className="text-center text-[11.5px] leading-relaxed text-muted">
+                No hay un QR de Yape configurado. Ve a Ajustes → Operación → QR de Yape para cargarlo.
+              </p>
+            )}
+          </div>
+        )}
         <Field label="Nota" hint="Opcional">
           <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej. pago parcial acordado" />
         </Field>

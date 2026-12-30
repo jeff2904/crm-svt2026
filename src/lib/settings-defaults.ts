@@ -122,6 +122,11 @@ export function createDefaultSettings(): Settings {
         'Audífonos',
       ],
       paymentMethods: DEFAULT_PAYMENT_METHODS.map((m) => ({ ...m })),
+      yapeQr: {
+        dataUrl: null,
+        holder: '',
+        note: 'Escanea el QR y paga el monto indicado. Luego muestra tu constancia.',
+      },
       defaultWarrantyDays: 30,
       abandonmentDays: 30,
       alerts: {

@@ -940,7 +940,7 @@ add_table(
     [
         ["Datos del taller", "Nombre, RUC, dirección, ciudad, teléfono, WhatsApp, correo, horario, técnico y web.", "Usa los datos reales de SERVITEC R&J: RUC 20610365885, Ricardo Palma 672, Iquitos, WhatsApp 923835011."],
         ["Marca", "Logo, sello, colores de marca/EG/FG, tema claro/oscuro/automático y tema por temporada.", "Carga logos con fondo transparente o blanco. Los documentos impresos usan tema neutral."],
-        ["Operación", "Marcas, tipos de equipo, accesorios, medios de pago, tarifa de diagnóstico, días de garantía y días de abandono.", "Abandono: 30 días calendario. Revisa la tarifa de diagnóstico FG y la garantía antes de emitir tickets."],
+        ["Operación", "Marcas, tipos de equipo, accesorios, medios de pago, QR estático de Yape, tarifa de diagnóstico, días de garantía y días de abandono.", "Abandono: 30 días calendario. Revisa la tarifa de diagnóstico FG y la garantía antes de emitir tickets."],
         ["Alertas", "Plazos por días hábiles, feriados del Perú y días de abandono.", "La alerta de abandono aparece 7 días antes. Sábados, domingos y feriados no cuentan como hábiles."],
         ["Correlativos", "Prefijo, año, siguiente número y dígitos para EG, FG, EQ y V.", "Si vienes de papel o Excel, coloca el siguiente número real. El sistema no renumerará folios ya emitidos."],
         ["Documentos", "Términos del ticket, nota legal, nota de abandono, firma, pie de ticket y formatos.", "Revisa el texto con tu contador o abogado. Las órdenes nuevas guardan una copia de los términos; las antiguas no tienen ticket público."],
@@ -952,6 +952,13 @@ add_callout(
     doc,
     "El abandono se calcula automáticamente",
     "A los 30 días calendario, si la orden no fue entregada ni cancelada, se considera declarada en abandono. La app muestra la alerta desde el día 23, bloquea la entrega y permite habilitar una entrega excepcional con motivo. No es un estado manual separado; se calcula por fecha y se refleja en el ticket público.",
+    "info",
+)
+
+add_callout(
+    doc,
+    "Cobro con Yape",
+    "En Ajustes → Operación → QR de Yape sube una imagen estática del QR, el titular y una indicación. Al registrar un pago con saldo pendiente y elegir Yape, el modal muestra el QR, el monto a pagar y el saldo restante. El cliente debe escribir el monto en Yape; el personal verifica el abono y luego registra el pago.",
     "info",
 )
 
@@ -1081,7 +1088,7 @@ add_bullets(
     [
         "Debe estar en HTTPS. En Chrome/Edge usa el icono de instalación; en iPhone usa Safari → Compartir → Agregar a pantalla de inicio.",
         "Después de instalar, abre la app desde el icono y verifica que cargue sin internet.",
-        "El service worker cachea la app; después de un deploy puede tardar una recarga. Si no ves la versión nueva, cierra y abre, o usa DevTools → Application → Service Workers → Unregister y recarga.",
+        "La PWA está en modo prompt: al detectar una versión nueva muestra un aviso con Actualizar ahora y Más tarde, sin recargar mientras hay una recepción, pago o firma abiertos. Si no aparece, cierra y vuelve a abrir o usa DevTools → Application → Service Workers → Unregister y recarga.",
         "No borres los datos del sitio salvo que tengas respaldo: eso elimina IndexedDB local.",
     ],
 )

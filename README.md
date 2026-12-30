@@ -22,6 +22,7 @@ Sistema de gestión para talleres de reparación electrónica, **100 % local-fir
 | **Fase 10** | Temas por temporada: Navidad SVG, Año Nuevo, Fiestas Patrias, Semana Santa, aniversario configurable y verano amazónico; modo automático/manual, sin tocar tickets ni EG/FG | ✅ Implementado |
 | **Fase 11** | Cancelación de servicio con motivo y constancia; enlaces cortos de seguimiento `/s/CODIGO` con Netlify Function; plantilla de WhatsApp más breve | ✅ Implementado |
 | **Fase 12** | Ticket de recepción público `/t/CODIGO` en Carta, PDF con DNI/RUC, vencimiento a 30 días, abandono automático, aviso de 7 días y entrega excepcional | ✅ Implementado |
+| **Fase 13** | QR estático de Yape en el registro de pagos y aviso de nueva versión en la PWA instalada | ✅ Implementado |
 
 Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline** con service worker y flujos E2E ejecutados en navegador (capturas en [`docs/screens`](docs/screens)).
 
@@ -284,10 +285,31 @@ En **Ajustes**:
 
 - **Negocio**: nombre, eslogan, RUC, dirección, ciudad, teléfono, WhatsApp, correo, horario, responsable.
 - **Marca y tema**: color institucional, acento EG y FG, tema claro/oscuro/automático, logo, sello, monograma, visibilidad del logo y **tema por temporada**.
-- **Operación**: ciudad, marcas, tiendas, tipos de equipo, accesorios, medios de pago, tarifas, garantía, abandono, alertas por días hábiles, feriados editables y correlativos.
+- **Operación**: ciudad, marcas, tiendas, tipos de equipo, accesorios, medios de pago, tarifas, garantía, abandono, alertas por días hábiles, feriados editables, correlativos y **QR estático de Yape** (imagen, titular e indicación).
 - **Documentos**: términos, acta, nota legal, garantía, abandono, firma, pie de página, formato inicial, QR/horario.
 - **Integraciones**: API DNI/RUC (apiperu, apisperu, Decolecta o URL personalizada/proxy) y Supabase.
 - **Datos**: respaldo JSON, restauración, CSV, almacenamiento, instalación PWA, borrado total.
+
+### Cobro con Yape
+
+En **Ajustes → Operación → QR de Yape** se sube una imagen estática del QR. Al registrar un pago en una orden con saldo pendiente y elegir **Yape**, el modal muestra:
+
+- El QR configurado.
+- El monto a pagar y el saldo pendiente.
+- El saldo restante si el pago es parcial.
+- El titular y la indicación de cobro.
+- Un aviso de que el QR es estático y el cliente debe escribir el monto.
+
+El pago sigue siendo manual: el personal verifica el abono en Yape y luego pulsa **Registrar pago**. La imagen del QR se guarda en la configuración local y no requiere conexión.
+
+### Actualizaciones de la PWA
+
+La PWA está en modo **prompt** (no se recarga sola al publicar una versión nueva). Cuando hay una nueva versión:
+
+- Aparece un aviso superior con **Nueva versión disponible**.
+- El usuario puede pulsar **Actualizar ahora** o **Más tarde**.
+- Si la app está completamente cerrada, el aviso aparece cuando se vuelve a abrir y el service worker detecta la versión nueva.
+- No se recarga automáticamente para no interrumpir una recepción, pago o firma abiertos.
 
 La identidad se aplica al título del navegador, favicon dinámico (si hay logo), barra de tema, tickets y reportes. El **nombre de instalación PWA** del `manifest.webmanifest` es estático; para una marca blanca totalmente distinta se ajusta `vite.config.ts` y se genera un build por cliente (recomendado para licenciamiento).
 
@@ -477,6 +499,7 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 | Cancelación ![Cancelación](docs/screens/123-cancel-order.png) | Constancia de cancelación ![Constancia](docs/screens/124-cancel-constancia.png) |
 | Enlace corto con React ![Enlace corto](docs/screens/125-short-react-page.png) | Ticket público Carta ![Ticket público](docs/screens/126-public-ticket.png) |
 | Ticket vencido / abandono ![Abandono](docs/screens/127-ticket-abandoned.png) | Entrega excepcional ![Excepción](docs/screens/128-abandonment-unlock.png) |
+| Pago con Yape ![Yape](docs/screens/129-yape-qr.png) | |
 
 ---
 

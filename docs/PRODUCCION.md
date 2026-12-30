@@ -12,7 +12,7 @@ Completa en **Ajustes**:
 
 - Negocio: nombre, RUC, dirección, teléfono, WhatsApp y horario.
 - Marca: logo, sello, colores EG/FG, tema y tema por temporada.
-- Operación: marcas, tiendas, accesorios, medios de pago, diagnóstico, garantía, abandono, alertas por días hábiles (con feriados del Perú editables) y temas por temporada.
+- Operación: marcas, tiendas, accesorios, medios de pago, QR estático de Yape, diagnóstico, garantía, abandono, alertas por días hábiles (con feriados del Perú editables) y temas por temporada.
 - Correlativos: si vienes de papel/Excel, coloca el **siguiente número real** de cada serie (EG, FG, EQ, V).
 - Documentos: términos, acta, nota legal, garantía y abandono (revísalos con tu contador/abogado).
 - Descarga un **respaldo JSON** desde Ajustes → Datos antes de tocar producción.
@@ -434,7 +434,8 @@ server {
 ### 3.6 Actualizaciones
 
 - Vuelve a desplegar `dist` después de cada cambio.
-- El service worker se actualiza al abrir la app; si no ves la versión nueva, cierra y abre la PWA o recarga dos veces.
+- La PWA usa modo **prompt**: cuando detecta una versión nueva muestra un aviso con **Actualizar ahora** y **Más tarde**. No se recarga sola durante una recepción, pago o firma.
+- Si no ves el aviso, cierra y vuelve a abrir la PWA; el service worker comprueba la nueva versión al iniciar y al recuperar foco.
 - Antes de actualizar, descarga un respaldo.
 
 ---
@@ -456,6 +457,8 @@ server {
 - [ ] Alerta de abandono a 7 días y entrega excepcional revisadas con el personal.
 - [ ] Términos y nota legal revisados.
 - [ ] Medios de pago y catálogos cargados.
+- [ ] QR estático de Yape cargado y probado en Registrar pago.
+- [ ] Aviso de nueva versión de la PWA probado con un despliegue de prueba.
 - [ ] API DNI/RUC probada con documentos reales.
 - [ ] Supabase creado, SQL ejecutado y RLS activo.
 - [ ] Cuenta del taller creada y sincronización probada en dos dispositivos.
