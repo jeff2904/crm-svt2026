@@ -63,7 +63,7 @@ export default function DashboardPage() {
 
   const today = todayKey()
   const active = orders.filter(
-    (o) => o.status !== 'entregado' && o.status !== 'no_reparado' && o.status !== 'cancelado',
+    (o) => o.status !== 'entregado' && o.status !== 'no_reparado' && o.status !== 'cancelado' && o.status !== 'garantia_rechazada',
   )
   const ready = orders.filter((o) => o.status === 'listo')
   const monthStart = `${today.slice(0, 7)}-01`

@@ -459,6 +459,7 @@ server {
 - [ ] Medios de pago y catálogos cargados.
 - [ ] QR estático de Yape cargado y probado en Registrar pago.
 - [ ] Aviso de nueva versión de la PWA probado con un despliegue de prueba.
+- [ ] Rechazo de garantía probado con 3–6 fotos, firma, Word/PDF y vinculación FG.
 - [ ] API DNI/RUC probada con documentos reales.
 - [ ] Supabase creado, SQL ejecutado y RLS activo.
 - [ ] Cuenta del taller creada y sincronización probada en dos dispositivos.

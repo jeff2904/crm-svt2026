@@ -1,4 +1,5 @@
 import type { PaymentMethodConfig, Settings } from './types'
+import { DEFAULT_REPORT_BRANDS, DEFAULT_REPORT_REFERENCE, DEFAULT_REPORT_REASONS } from './report-templates'
 
 export const APP_SCHEMA_VERSION = 1
 export const SETTINGS_ID = 'app' as const
@@ -151,6 +152,7 @@ export function createDefaultSettings(): Settings {
       FG: { prefix: 'FG', year, next: 1, padding: 4 },
       EQ: { prefix: 'EQ', year, next: 1, padding: 4 },
       V: { prefix: 'V', year, next: 1, padding: 4 },
+      INF: { prefix: 'INFORME', year, next: 1, padding: 3 },
     },
     documents: {
       ticketTerms:
@@ -195,6 +197,13 @@ export function createDefaultSettings(): Settings {
       },
       whatsappCountry: '51',
       shortLinkBase: '',
+    },
+    reports: {
+      brands: DEFAULT_REPORT_BRANDS.map((brand) => ({ ...brand })),
+      reasons: DEFAULT_REPORT_REASONS.map((reason) => ({ ...reason })),
+      defaultReference: DEFAULT_REPORT_REFERENCE,
+      defaultResponsibleRole: 'Técnico / Administrador',
+      defaultFooter: 'SERVITEC R&J · Servicio Técnico Especializado',
     },
     messages: {
       trackingTemplate:

@@ -56,6 +56,7 @@ import {
 } from '../lib/order-math'
 import { addOrderPayment, cancelOrder, deliverOrder, markReviewed, moveOrderStatus, registerLiquidation, removeOrderPayment, saveQuote, setDiagnosisDecision, unlockExceptionDelivery, updateOrderData, getOrder } from '../lib/orders'
 import { deleteOrder } from '../lib/orders'
+import { createLinkedFgOrder, createWarrantyReport, reportTitle } from '../lib/technical-reports'
 import { formatDate, formatDateTime, formatDateOnly, formatTime, money, round2, uuid } from '../lib/utils'
 import { deliveryMessage, equipmentUrl, openWhatsApp, readyMessage, trackingMessage, trackingUrlForOrder } from '../lib/links'
 import { useSettings } from '../providers/SettingsProvider'
@@ -102,6 +103,18 @@ export default function OrdenDetallePage() {
       .sort((a, b) => (a.batchIndex ?? 0) - (b.batchIndex ?? 0))
   }, [order?.batchId, order?.id])
 
+  const technicalReport = useLiveQuery(async () => {
+    if (!order?.technicalReportId) return undefined
+    const row = await db.technicalReports.get(order.technicalReportId)
+    return row && !row.deleted ? row : undefined
+  }, [order?.technicalReportId])
+
+  const linkedFg = useLiveQuery(async () => {
+    if (!order?.linkedFgOrderId) return undefined
+    const row = await db.orders.get(order.linkedFgOrderId)
+    return row && !row.deleted ? row : undefined
+  }, [order?.linkedFgOrderId])
+
   const [quoteOpen, setQuoteOpen] = useState(false)
   const [paymentOpen, setPaymentOpen] = useState(false)
   const [deliveryOpen, setDeliveryOpen] = useState(false)
@@ -136,6 +149,9 @@ export default function OrdenDetallePage() {
       return `Hola ${order.client.name.split(' ')[0] || 'cliente'}, el servicio del equipo ${orderTitle(order)} (ticket ${order.folio}) fue cancelado. El ticket se conserva en ${settings.business.name}.`
     }
     if (order.status === 'entregado') return deliveryMessage(order, settings)
+    if (order.status === 'garantia_rechazada') {
+      return `Hola ${order.client.name.split(' ')[0] || 'cliente'}, la garantía del equipo ${orderTitle(order)} (ticket ${order.folio}) fue rechazada. Puedes revisar el detalle con el taller.`
+    }
     if (order.status === 'listo') return readyMessage(order, settings)
     return trackingMessage(order, settings)
   }, [order, settings])
@@ -157,7 +173,11 @@ export default function OrdenDetallePage() {
     )
   }
 
-  const closed = order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado'
+  const closed =
+    order.status === 'entregado' ||
+    order.status === 'no_reparado' ||
+    order.status === 'cancelado' ||
+    order.status === 'garantia_rechazada'
   const charge = orderCharge(order)
   const paid = orderPaid(order)
   const balance = orderBalance(order)
@@ -220,6 +240,19 @@ export default function OrdenDetallePage() {
       formats: ['letter', '80'],
       render: (format) => <ConstanciaCancelacion order={order} settings={settings} format={format} />,
       fileName: `cancelacion-${order.folio}`,
+    })
+
+  const openWarrantyReport = () =>
+    run('warranty-report', async () => {
+      const next = technicalReport || (await createWarrantyReport(order.id, account?.name || account?.email))
+      navigate(`/informes/${next.id}`)
+    })
+
+  const makeLinkedFg = () =>
+    run('warranty-fg', async () => {
+      const next = await createLinkedFgOrder(order.id, account?.name || account?.email)
+      toast.success('FG vinculada creada', `La orden ${next.folio} copió cliente, equipo y falla reportada.`)
+      navigate(`/ordenes/${next.id}`)
     })
 
   const run = async (key: string, action: () => Promise<void>) => {
@@ -347,6 +380,15 @@ export default function OrdenDetallePage() {
                 <ServiceChip type={order.type} />
                 <StatusBadge status={order.status} />
                 {order.batchCode && <Badge tone="info">Lote {order.batchCode}</Badge>}
+                {order.originOrderId && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/ordenes/${order.originOrderId}`)}
+                    className="rounded-lg border border-line bg-canvas px-2 py-1 text-[10.5px] font-semibold text-muted hover:border-brand/40 hover:text-brand"
+                  >
+                    Origen {order.originFolio || 'EG'}
+                  </button>
+                )}
               </div>
             </div>
           </>
@@ -563,6 +605,59 @@ export default function OrdenDetallePage() {
                 <Button variant="secondary" size="sm" leftIcon={Landmark} onClick={() => setLiquidationOpen(true)}>
                   {order.liquidation ? 'Editar' : 'Registrar'}
                 </Button>
+              </div>
+
+              <div className="mt-3 rounded-xl border border-line px-3 py-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[12px] font-bold text-ink">Informe técnico de garantía</p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {technicalReport
+                        ? `${reportTitle(technicalReport)} · ${technicalReport.status === 'final' ? 'Finalizado' : 'Borrador'}`
+                        : 'Genera el informe para rechazar la garantía por humedad, líquido o daño físico.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {technicalReport ? (
+                      <Button variant="secondary" size="sm" leftIcon={FileText} onClick={() => navigate(`/informes/${technicalReport.id}`)}>
+                        {technicalReport.status === 'final' ? 'Ver informe' : 'Continuar informe'}
+                      </Button>
+                    ) : (
+                      !closed && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={FileText}
+                          loading={busy === 'warranty-report'}
+                          onClick={() => void openWarrantyReport()}
+                        >
+                          Rechazar garantía
+                        </Button>
+                      )
+                    )}
+                    {technicalReport?.status === 'final' && !linkedFg && (
+                      <Button
+                        size="sm"
+                        leftIcon={Plus}
+                        loading={busy === 'warranty-fg'}
+                        onClick={() => void makeLinkedFg()}
+                      >
+                        Crear FG vinculada
+                      </Button>
+                    )}
+                    {linkedFg && (
+                      <Button variant="secondary" size="sm" onClick={() => navigate(`/ordenes/${linkedFg.id}`)}>
+                        Ver FG {linkedFg.folio}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {technicalReport?.status === 'final' && (
+                  <p className="mt-2 text-[11px] leading-relaxed text-muted">
+                    El informe queda disponible para la marca y para entregar copia al cliente. La FG vinculada copia solo cliente,
+                    equipo y falla reportada.
+                  </p>
+                )}
               </div>
             </SectionCard>
           ) : (
@@ -971,6 +1066,8 @@ export default function OrdenDetallePage() {
                   <p className="mt-0.5 text-[10.5px] text-muted">
                     {order.status === 'cancelado'
                       ? order.cancelReason || 'Servicio cancelado por el cliente.'
+                      : order.status === 'garantia_rechazada'
+                        ? `Garantía rechazada: ${order.warrantyRejectionReason || 'causa no cubierta'}.`
                       : order.status === 'entregado'
                         ? 'Equipo entregado al cliente.'
                         : 'Servicio concluido sin reparación.'}
@@ -1218,6 +1315,24 @@ function StatusTimeline({ order }: { order: Order }) {
             </p>
             <p className="mt-1 text-[10.5px] text-faint">
               {formatDate(order.cancelledAt || order.updatedAt)} · el folio {order.folio} se conserva.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  if (order.status === 'garantia_rechazada') {
+    return (
+      <div className="card border-danger/20 p-4">
+        <div className="flex items-start gap-2.5">
+          <CircleX className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
+          <div>
+            <p className="text-[12px] font-bold text-danger">Garantía rechazada</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">
+              {order.warrantyRejectionReason || 'La marca rechazó la garantía por una causa no cubierta.'}
+            </p>
+            <p className="mt-1 text-[10.5px] text-faint">
+              {formatDate(order.warrantyRejectedAt || order.updatedAt)} · el folio {order.folio} se conserva.
             </p>
           </div>
         </div>

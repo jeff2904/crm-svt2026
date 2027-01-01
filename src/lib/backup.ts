@@ -7,7 +7,7 @@ import { nowIso } from './utils'
 export const BACKUP_VERSION = 1
 
 export async function buildBackup(): Promise<BackupFile> {
-  const [settings, clients, equipment, orders, products, sales, transactions, cashSessions] = await Promise.all([
+  const [settings, clients, equipment, orders, products, sales, transactions, cashSessions, technicalReports] = await Promise.all([
     db.settings.get(SETTINGS_ID),
     db.clients.toArray(),
     db.equipment.toArray(),
@@ -16,6 +16,7 @@ export async function buildBackup(): Promise<BackupFile> {
     db.sales.toArray(),
     db.transactions.toArray(),
     db.cashSessions.toArray(),
+    db.technicalReports.toArray(),
   ])
   return {
     app: 'servitec-rj',
@@ -29,6 +30,7 @@ export async function buildBackup(): Promise<BackupFile> {
     sales,
     transactions,
     cashSessions,
+    technicalReports,
   }
 }
 
@@ -37,7 +39,7 @@ export function validateBackup(raw: unknown): BackupFile {
   const data = raw as Partial<BackupFile>
   if (data.app !== 'servitec-rj') throw new Error('Este archivo no pertenece a SERVITEC R&J.')
   if (!data.settings || typeof data.settings !== 'object') throw new Error('Falta la configuración del taller.')
-  const arrays: (keyof BackupFile)[] = ['clients', 'equipment', 'orders', 'products', 'sales', 'transactions', 'cashSessions']
+  const arrays: (keyof BackupFile)[] = ['clients', 'equipment', 'orders', 'products', 'sales', 'transactions', 'cashSessions', 'technicalReports']
   for (const key of arrays) {
     if (data[key] != null && !Array.isArray(data[key])) throw new Error(`La sección ${key} del respaldo es inválida.`)
   }
@@ -53,6 +55,7 @@ export function validateBackup(raw: unknown): BackupFile {
     sales: data.sales || [],
     transactions: data.transactions || [],
     cashSessions: data.cashSessions || [],
+    technicalReports: data.technicalReports || [],
   }
 }
 
@@ -60,7 +63,7 @@ export async function restoreBackup(data: BackupFile): Promise<void> {
   const backup = validateBackup(data)
   await db.transaction(
     'rw',
-    [db.settings, db.clients, db.equipment, db.orders, db.products, db.sales, db.transactions, db.cashSessions, db.syncMeta],
+    [db.settings, db.clients, db.equipment, db.orders, db.products, db.sales, db.transactions, db.cashSessions, db.technicalReports, db.syncMeta],
     async () => {
       await Promise.all([
         db.clients.clear(),
@@ -70,6 +73,7 @@ export async function restoreBackup(data: BackupFile): Promise<void> {
         db.sales.clear(),
         db.transactions.clear(),
         db.cashSessions.clear(),
+        db.technicalReports.clear(),
       ])
       await db.settings.put({ ...backup.settings, id: SETTINGS_ID, updatedAt: nowIso() })
       if (backup.clients.length) await db.clients.bulkPut(backup.clients)
@@ -79,6 +83,7 @@ export async function restoreBackup(data: BackupFile): Promise<void> {
       if (backup.sales.length) await db.sales.bulkPut(backup.sales)
       if (backup.transactions.length) await db.transactions.bulkPut(backup.transactions)
       if (backup.cashSessions.length) await db.cashSessions.bulkPut(backup.cashSessions)
+      if (backup.technicalReports?.length) await db.technicalReports.bulkPut(backup.technicalReports)
       await db.syncMeta.put({
         id: 'state',
         lastPulledAt: null,

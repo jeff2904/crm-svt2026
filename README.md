@@ -23,6 +23,7 @@ Sistema de gestión para talleres de reparación electrónica, **100 % local-fir
 | **Fase 11** | Cancelación de servicio con motivo y constancia; enlaces cortos de seguimiento `/s/CODIGO` con Netlify Function; plantilla de WhatsApp más breve | ✅ Implementado |
 | **Fase 12** | Ticket de recepción público `/t/CODIGO` en Carta, PDF con DNI/RUC, vencimiento a 30 días, abandono automático, aviso de 7 días y entrega excepcional | ✅ Implementado |
 | **Fase 13** | QR estático de Yape en el registro de pagos y aviso de nueva versión en la PWA instalada | ✅ Implementado |
+| **Fase 14** | Rechazo de garantía con informe técnico editable, 3–6 fotos anotadas, Word/PDF, numeración anual y FG vinculada | ✅ Implementado |
 
 Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline** con service worker y flujos E2E ejecutados en navegador (capturas en [`docs/screens`](docs/screens)).
 
@@ -310,6 +311,23 @@ La PWA está en modo **prompt** (no se recarga sola al publicar una versión nue
 - El usuario puede pulsar **Actualizar ahora** o **Más tarde**.
 - Si la app está completamente cerrada, el aviso aparece cuando se vuelve a abrir y el service worker detecta la versión nueva.
 - No se recarga automáticamente para no interrumpir una recepción, pago o firma abiertos.
+
+### Informe técnico de rechazo de garantía
+
+En una orden EG se puede abrir **Rechazar garantía**. El flujo:
+
+1. Elige el motivo: humedad, líquido extraño, líquido no visible con olor y oxidación, pantalla rota, daño físico, oxidación, intervención de terceros u otro.
+2. Adjunta entre 3 y 6 fotos:
+   - Foto 1: evidencia de la falla.
+   - Foto 2: modelo y número de serie.
+   - Fotos 3–6: humedad, oxidación, corrosión o daño físico.
+3. Anota las fotos con círculos, flechas y texto libre. La foto original se conserva.
+4. Edita el contenido del informe. Las plantillas por motivo y el listado de marcas se editan en **Ajustes → Informes**.
+5. Firma como responsable y finaliza. Se asigna el número anual `INFORME 2027 – N°001` y la orden pasa a **Garantía rechazada**.
+6. Descarga Word o PDF o comparte el PDF por WhatsApp.
+7. Si el cliente acepta reparación pagada, crea una **FG vinculada**. Solo copia cliente, equipo y falla reportada; la EG conserva informe, evidencias y trazabilidad.
+
+El informe final queda bloqueado como versión final. El cliente firma el acta de entrega; el informe lleva la firma del responsable de la revisión. La numeración es anual y el contador se puede revisar en **Ajustes → Operación → Correlativos**.
 
 La identidad se aplica al título del navegador, favicon dinámico (si hay logo), barra de tema, tickets y reportes. El **nombre de instalación PWA** del `manifest.webmanifest` es estático; para una marca blanca totalmente distinta se ajusta `vite.config.ts` y se genera un build por cliente (recomendado para licenciamiento).
 

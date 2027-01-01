@@ -12,6 +12,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileText,
   HardDriveDownload,
   HardDriveUpload,
   Image,
@@ -33,7 +34,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import schemaSql from '../../supabase/schema.sql?raw'
-import type { ApiConfig, CounterConfig, PaymentMethodConfig, Settings } from '../lib/types'
+import type { ApiConfig, CounterConfig, PaymentMethodConfig, ReportBrandTemplate, ReportReasonTemplate, ReportSettings, Settings } from '../lib/types'
 import { db, formatFolio } from '../lib/db'
 import { createDefaultSettings, DEFAULT_PAYMENT_METHODS, SETTINGS_ID } from '../lib/settings-defaults'
 import { applySettingsToDom, useSettings } from '../providers/SettingsProvider'
@@ -48,7 +49,7 @@ import { buildBackup, restoreBackup, validateBackup, clearAllData } from '../lib
 import { clientFromSettings, ensureCloudShop, getSupabaseClient, signIn, signOut, signUp, translateAuthError, getSessionUser } from '../lib/supabase'
 import { lookupDni, lookupRuc } from '../lib/dni'
 import { orderBalance, orderCharge, orderPaid } from '../lib/order-math'
-import { compressImage, copyText, downloadFile, formatDateOnly, formatDateTime, humanBytes, money, onlyDigits, todayKey, toCsv } from '../lib/utils'
+import { compressImage, copyText, downloadFile, formatDateOnly, formatDateTime, humanBytes, money, onlyDigits, todayKey, toCsv, uuid } from '../lib/utils'
 import { useToast } from '../components/ui/Toast'
 import { Modal, useConfirm } from '../components/ui/Modal'
 import { PageHeader, SectionCard, Badge, InfoRow } from '../components/ui/Misc'
@@ -57,13 +58,14 @@ import { ChipsInput, Field, Input, MoneyInput, Segmented, Select, Switch, Textar
 import { Logo, Seal } from '../components/brand/Logo'
 import { cn } from '../lib/utils'
 
-type TabKey = 'business' | 'brand' | 'operation' | 'documents' | 'integrations' | 'security' | 'data'
+type TabKey = 'business' | 'brand' | 'operation' | 'documents' | 'reports' | 'integrations' | 'security' | 'data'
 
 const TABS: { value: TabKey; label: string; icon: typeof Building2 }[] = [
   { value: 'business', label: 'Negocio', icon: Building2 },
   { value: 'brand', label: 'Marca y tema', icon: Palette },
   { value: 'operation', label: 'Operación', icon: Wrench },
   { value: 'documents', label: 'Documentos', icon: ShieldCheck },
+  { value: 'reports', label: 'Informes', icon: FileText },
   { value: 'integrations', label: 'Integraciones', icon: Plug },
   { value: 'security', label: 'Seguridad', icon: Lock },
   { value: 'data', label: 'Datos y respaldo', icon: Database },
@@ -108,6 +110,7 @@ export default function AjustesPage() {
           {tab === 'brand' && <BrandSection />}
           {tab === 'operation' && <OperationSection />}
           {tab === 'documents' && <DocumentsSection />}
+      {tab === 'reports' && <ReportsSection />}
           {tab === 'integrations' && <IntegrationsSection />}
           {tab === 'security' && <SecuritySection />}
           {tab === 'data' && <DataSection />}
@@ -736,7 +739,15 @@ function OperationSection() {
         <div className="space-y-3">
           {(Object.keys(counters) as (keyof Settings['counters'])[]).map((kind) => {
             const label =
-              kind === 'EG' ? 'En garantía (EG)' : kind === 'FG' ? 'Fuera de garantía (FG)' : kind === 'EQ' ? 'Equipos (EQ)' : 'Ventas (V)'
+              kind === 'EG'
+                ? 'En garantía (EG)'
+                : kind === 'FG'
+                  ? 'Fuera de garantía (FG)'
+                  : kind === 'EQ'
+                    ? 'Equipos (EQ)'
+                    : kind === 'V'
+                      ? 'Ventas (V)'
+                      : 'Informes técnicos (INF)'
             return (
               <div key={kind} className="rounded-xl border border-line p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -919,6 +930,287 @@ function DocumentsSection() {
           </Field>
         </div>
         <SaveRow saving={saving} onSave={() => save((draft) => { draft.documents = documents }, 'Documentos actualizados')} />
+      </SectionCard>
+    </>
+  )
+}
+
+// ==================================================================
+// REPORTS
+// ==================================================================
+function defaultReportSettings(): ReportSettings {
+  return createDefaultSettings().reports
+}
+
+function ReportsSection() {
+  const { settings } = useSettings()
+  const { saving, save } = useSectionSave()
+  const [reports, setReports] = useState<ReportSettings>(() => JSON.parse(JSON.stringify(settings.reports || defaultReportSettings())) as ReportSettings)
+  const [dirty, setDirty] = useState(false)
+  const [brandId, setBrandId] = useState<string>(reports.brands[0]?.id || '')
+  const [reasonId, setReasonId] = useState<string>(reports.reasons[0]?.id || '')
+
+  useEffect(() => {
+    if (!dirty) setReports(JSON.parse(JSON.stringify(settings.reports || defaultReportSettings())) as ReportSettings)
+  }, [settings.updatedAt, dirty])
+
+  const mutate = (fn: (draft: ReportSettings) => void) => {
+    setReports((prev) => {
+      const draft = JSON.parse(JSON.stringify(prev)) as ReportSettings
+      fn(draft)
+      return draft
+    })
+    setDirty(true)
+  }
+
+  const brand = reports.brands.find((item) => item.id === brandId) || reports.brands[0]
+  const reason = reports.reasons.find((item) => item.id === reasonId) || reports.reasons[0]
+
+  return (
+    <>
+      <SectionCard
+        title="Plantillas de informes técnicos"
+        description="Textos base editables por motivo y por marca. Los cambios se aplican a informes nuevos."
+        icon={FileText}
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Referencia de garantía por defecto">
+            <Input
+              value={reports.defaultReference}
+              onChange={(event) => mutate((draft) => { draft.defaultReference = event.target.value })}
+            />
+          </Field>
+          <Field label="Cargo del responsable">
+            <Input
+              value={reports.defaultResponsibleRole}
+              onChange={(event) => mutate((draft) => { draft.defaultResponsibleRole = event.target.value })}
+            />
+          </Field>
+          <Field label="Pie general">
+            <Input
+              value={reports.defaultFooter}
+              onChange={(event) => mutate((draft) => { draft.defaultFooter = event.target.value })}
+            />
+          </Field>
+        </div>
+        <p className="mt-3 rounded-xl bg-canvas px-3 py-2 text-[11px] leading-relaxed text-muted">
+          El informe se sustenta en el manual de usuario y el certificado de garantía. El sistema no inventa una política: la
+          referencia y la conclusión se pueden editar antes de finalizar.
+        </p>
+      </SectionCard>
+
+      <SectionCard
+        title="Marcas / destinatarios"
+        description="Listado editable de marcas a las que se dirige el informe."
+        icon={Building2}
+      >
+        <div className="mb-3 flex flex-wrap gap-2">
+          {reports.brands.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setBrandId(item.id)}
+              className={cn(
+                'rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors',
+                item.id === brand?.id
+                  ? 'border-brand bg-brand-soft text-brand'
+                  : 'border-line bg-canvas text-muted hover:text-ink',
+              )}
+            >
+              {item.name || 'Sin nombre'}
+            </button>
+          ))}
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={Upload}
+            onClick={() => {
+              const id = `marca_${uuid().slice(0, 8)}`
+              mutate((draft) => {
+                draft.brands.push({
+                  id,
+                  name: 'Nueva marca',
+                  addressee: 'Nueva marca',
+                  footer: 'Taller Autorizado',
+                  objectives: draft.brands[0]?.objectives || '',
+                })
+              })
+              setBrandId(id)
+            }}
+          >
+            Agregar marca
+          </Button>
+        </div>
+
+        {brand && (
+          <div className="rounded-2xl border border-line p-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Nombre visible">
+                <Input
+                  value={brand.name}
+                  onChange={(event) => mutate((draft) => {
+                    const current = draft.brands.find((item) => item.id === brand.id)
+                    if (current) current.name = event.target.value
+                  })}
+                />
+              </Field>
+              <Field label="Dirigido a">
+                <Input
+                  value={brand.addressee}
+                  onChange={(event) => mutate((draft) => {
+                    const current = draft.brands.find((item) => item.id === brand.id)
+                    if (current) current.addressee = event.target.value
+                  })}
+                />
+              </Field>
+              <Field label="Pie de marca">
+                <Input
+                  value={brand.footer}
+                  onChange={(event) => mutate((draft) => {
+                    const current = draft.brands.find((item) => item.id === brand.id)
+                    if (current) current.footer = event.target.value
+                  })}
+                />
+              </Field>
+              <Field label="ID interno">
+                <Input value={brand.id} readOnly className="font-mono text-[11px]" />
+              </Field>
+            </div>
+            <Field label="Objetivo base" className="mt-3">
+              <Textarea
+                rows={3}
+                value={brand.objectives}
+                onChange={(event) => mutate((draft) => {
+                  const current = draft.brands.find((item) => item.id === brand.id)
+                  if (current) current.objectives = event.target.value
+                })}
+              />
+            </Field>
+            <div className="mt-3 flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                leftIcon={Trash2}
+                className="text-danger hover:bg-danger-soft"
+                disabled={reports.brands.length <= 1}
+                onClick={() => {
+                  mutate((draft) => {
+                    draft.brands = draft.brands.filter((item) => item.id !== brand.id)
+                  })
+                  setBrandId(reports.brands.find((item) => item.id !== brand.id)?.id || '')
+                }}
+              >
+                Quitar marca
+              </Button>
+            </div>
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard
+        title="Plantillas por motivo"
+        description="Textos base de asunto, diagnóstico y conclusiones. Se reemplazan los campos conocidos del equipo."
+        icon={Wrench}
+      >
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="min-w-[240px] flex-1">
+            <Select
+              value={reason?.id || ''}
+              onValueChange={setReasonId}
+              options={reports.reasons.map((item) => ({ value: item.id, label: item.label }))}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={Upload}
+            onClick={() => {
+              const id = `motivo_${uuid().slice(0, 8)}`
+              mutate((draft) => {
+                draft.reasons.push({
+                  id,
+                  label: 'Nuevo motivo',
+                  subject: 'Diagnóstico de {{tipo_equipo}} – rechazo de garantía',
+                  diagnosis: '',
+                  conclusions: '',
+                })
+              })
+              setReasonId(id)
+            }}
+          >
+            Agregar motivo
+          </Button>
+        </div>
+
+        {reason && (
+          <div className="rounded-2xl border border-line p-3">
+            <Field label="Nombre del motivo">
+              <Input
+                value={reason.label}
+                onChange={(event) => mutate((draft) => {
+                  const current = draft.reasons.find((item) => item.id === reason.id)
+                  if (current) current.label = event.target.value
+                })}
+              />
+            </Field>
+            <Field label="Asunto base" className="mt-3">
+              <Textarea
+                rows={2}
+                value={reason.subject}
+                onChange={(event) => mutate((draft) => {
+                  const current = draft.reasons.find((item) => item.id === reason.id)
+                  if (current) current.subject = event.target.value
+                })}
+              />
+            </Field>
+            <Field label="Diagnóstico base" className="mt-3" hint="Puedes usar {{tipo_equipo}}, {{falla_reportada}}, {{zona_afectada}}, etc.">
+              <Textarea
+                rows={6}
+                value={reason.diagnosis}
+                onChange={(event) => mutate((draft) => {
+                  const current = draft.reasons.find((item) => item.id === reason.id)
+                  if (current) current.diagnosis = event.target.value
+                })}
+              />
+            </Field>
+            <Field label="Conclusiones base" className="mt-3">
+              <Textarea
+                rows={6}
+                value={reason.conclusions}
+                onChange={(event) => mutate((draft) => {
+                  const current = draft.reasons.find((item) => item.id === reason.id)
+                  if (current) current.conclusions = event.target.value
+                })}
+              />
+            </Field>
+            <div className="mt-3 flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                leftIcon={Trash2}
+                className="text-danger hover:bg-danger-soft"
+                disabled={reports.reasons.length <= 1}
+                onClick={() => {
+                  mutate((draft) => {
+                    draft.reasons = draft.reasons.filter((item) => item.id !== reason.id)
+                  })
+                  setReasonId(reports.reasons.find((item) => item.id !== reason.id)?.id || '')
+                }}
+              >
+                Quitar motivo
+              </Button>
+            </div>
+          </div>
+        )}
+        <SaveRow
+          saving={saving}
+          onSave={async () => {
+            const ok = await save((draft) => {
+              draft.reports = reports
+            }, 'Plantillas de informes guardadas')
+            if (ok) setDirty(false)
+          }}
+        />
       </SectionCard>
     </>
   )

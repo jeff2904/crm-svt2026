@@ -16,6 +16,7 @@ export type OrderStatus =
   | 'listo'
   | 'no_reparado'
   | 'cancelado'
+  | 'garantia_rechazada'
   | 'entregado'
 
 export type DiagnosisDecision = 'pending' | 'accepted' | 'rejected' | 'irreparable'
@@ -51,6 +52,30 @@ export interface PaymentMethodConfig {
   id: string
   label: string
   enabled: boolean
+}
+
+export interface ReportBrandTemplate {
+  id: string
+  name: string
+  addressee: string
+  footer: string
+  objectives: string
+}
+
+export interface ReportReasonTemplate {
+  id: string
+  label: string
+  subject: string
+  diagnosis: string
+  conclusions: string
+}
+
+export interface ReportSettings {
+  brands: ReportBrandTemplate[]
+  reasons: ReportReasonTemplate[]
+  defaultReference: string
+  defaultResponsibleRole: string
+  defaultFooter: string
 }
 
 export interface ApiConfig {
@@ -153,6 +178,7 @@ export interface Settings {
     FG: CounterConfig
     EQ: CounterConfig
     V: CounterConfig
+    INF: CounterConfig
   }
   documents: {
     ticketTerms: string
@@ -174,6 +200,7 @@ export interface Settings {
     whatsappCountry: string
     shortLinkBase: string
   }
+  reports: ReportSettings
   messages: {
     trackingTemplate: string
     readyTemplate: string
@@ -345,6 +372,16 @@ export interface Order {
   statusSince?: string
   /** Revisión explícita de garantía (EG); no implica diagnóstico cobrado. */
   reviewedAt?: string
+  /** Resultado de la revisión de garantía cuando fue rechazada. */
+  warrantyResult?: 'pending' | 'approved' | 'rejected'
+  warrantyRejectedAt?: ISODate
+  warrantyRejectionReason?: string
+  warrantyRejectedBy?: string
+  technicalReportId?: ID
+  linkedFgOrderId?: ID
+  originOrderId?: ID
+  originFolio?: string
+  originReportId?: ID
   /** Diagnóstico/cotización registrado (FG). */
   diagnosedAt?: string
   /** Motivo cuando el estado es "espera". */
@@ -459,6 +496,87 @@ export interface SyncMeta {
   settingsDirty?: boolean
 }
 
+export type ReportPhotoRole = 'failure' | 'serial' | 'evidence'
+
+export interface ReportAnnotation {
+  id: string
+  type: 'circle' | 'arrow' | 'text'
+  x: number
+  y: number
+  x2?: number
+  y2?: number
+  r?: number
+  text?: string
+  fontSize?: number
+  color: string
+}
+
+export interface TechnicalReportPhoto {
+  id: string
+  role: ReportPhotoRole
+  label: string
+  dataUrl: string
+  annotations: ReportAnnotation[]
+}
+
+export interface ReportFindings {
+  liquidVisible: 'si' | 'no' | 'no_evaluado'
+  odor: 'no' | 'leve' | 'penetrante' | 'persistente'
+  greenOxidation: 'no' | 'minima' | 'moderada' | 'severa'
+  circularStains: boolean
+  lines: boolean
+  imageLoss: boolean
+}
+
+export interface TechnicalReport {
+  id: ID
+  orderId: ID
+  orderFolio: string
+  reportYear: number
+  reportSequence: number | null
+  reportNumber: string | null
+  status: 'draft' | 'final'
+  brandId: string
+  recipientName: string
+  recipientFooter: string
+  subject: string
+  reportDate: string
+  ticketRef: string
+  clientName: string
+  clientDoc: string
+  equipment: {
+    type: string
+    brand: string
+    model: string
+    serial: string
+    receivedAt: ISODate
+    initialObservations: string
+  }
+  summary: string
+  objectives: string
+  history: string
+  customerReport: string
+  powerSupply: string
+  warrantyReference: string
+  visualInspection: string
+  diagnosis: string
+  conclusions: string
+  recommendations: string
+  reasonId: string
+  reasonLabel: string
+  findings: ReportFindings
+  responsible: string
+  responsibleRole: string
+  signatureDataUrl: string | null
+  footer: string
+  photos: TechnicalReportPhoto[]
+  createdAt: ISODate
+  updatedAt: ISODate
+  finalizedAt?: ISODate
+  finalizedBy?: string
+  deleted?: boolean
+}
+
 export type EntityName =
   | 'settings'
   | 'clients'
@@ -468,6 +586,7 @@ export type EntityName =
   | 'sales'
   | 'transactions'
   | 'cashSessions'
+  | 'technicalReports'
 
 export interface BackupFile {
   app: 'servitec-rj'
@@ -481,6 +600,7 @@ export interface BackupFile {
   sales: Sale[]
   transactions: Transaction[]
   cashSessions: CashSession[]
+  technicalReports?: TechnicalReport[]
 }
 
 export interface TrackedOrder {

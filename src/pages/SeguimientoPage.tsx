@@ -178,7 +178,9 @@ export default function SeguimientoPage() {
                       ? 'Servicio entregado'
                       : view.status === 'cancelado'
                         ? 'Servicio cancelado'
-                        : 'Tu equipo está en el taller'}
+                        : view.status === 'garantia_rechazada'
+                          ? 'Garantía rechazada'
+                          : 'Tu equipo está en el taller'}
                 </h1>
                 <p className="mt-1 text-[12.5px] text-muted">{view.equipment}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
@@ -195,7 +197,8 @@ export default function SeguimientoPage() {
                 <p className="text-[11px] font-bold uppercase tracking-wider text-faint">Progreso</p>
                 <div className="mt-3 flex items-start">
                   {ORDER_STATUS_FLOW.map((status, index) => {
-                    const canceled = view.status === 'cancelado'
+                    const terminal = view.status === 'cancelado' || view.status === 'garantia_rechazada'
+                    const canceled = terminal
                     const currentIndex = canceled ? 0 : ORDER_STATUS_META[view.status].step
                     const done = !canceled && (index < currentIndex || view.status === 'entregado')
                     const active = !canceled && (status === view.status || (view.status === 'no_reparado' && index === 5))
@@ -225,7 +228,7 @@ export default function SeguimientoPage() {
                 <p className="mt-3 flex items-start gap-2 rounded-xl bg-canvas px-3 py-2 text-[11.5px] leading-relaxed text-muted">
                   {view.status === 'listo' ? (
                     <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-eg" />
-                  ) : view.status === 'no_reparado' || view.status === 'cancelado' ? (
+                  ) : view.status === 'no_reparado' || view.status === 'cancelado' || view.status === 'garantia_rechazada' ? (
                     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                   ) : (
                     <Wrench className="mt-0.5 h-4 w-4 shrink-0 text-fg" />

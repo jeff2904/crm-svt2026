@@ -6,7 +6,7 @@ import { clientFromSettings, ensureCloudShop } from './supabase'
 
 type Row = Record<string, unknown> & { id: string; updatedAt: string; deleted?: boolean }
 
-const ENTITIES: { entity: string; table: 'settings' | 'clients' | 'equipment' | 'orders' | 'products' | 'sales' | 'transactions' | 'cashSessions' }[] = [
+const ENTITIES: { entity: string; table: 'settings' | 'clients' | 'equipment' | 'orders' | 'products' | 'sales' | 'transactions' | 'cashSessions' | 'technicalReports' }[] = [
   { entity: 'settings', table: 'settings' },
   { entity: 'clients', table: 'clients' },
   { entity: 'equipment', table: 'equipment' },
@@ -15,6 +15,7 @@ const ENTITIES: { entity: string; table: 'settings' | 'clients' | 'equipment' | 
   { entity: 'sales', table: 'sales' },
   { entity: 'transactions', table: 'transactions' },
   { entity: 'cashSessions', table: 'cashSessions' },
+  { entity: 'technicalReports', table: 'technicalReports' },
 ]
 
 export interface SyncResult {

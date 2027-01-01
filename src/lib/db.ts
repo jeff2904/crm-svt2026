@@ -9,6 +9,7 @@ import type {
   Sale,
   Settings,
   SyncMeta,
+  TechnicalReport,
   Transaction,
 } from './types'
 import { createDefaultSettings, SETTINGS_ID } from './settings-defaults'
@@ -25,6 +26,7 @@ export class SvtDatabase extends Dexie {
   sales!: Table<Sale, string>
   transactions!: Table<Transaction, string>
   cashSessions!: Table<CashSession, string>
+  technicalReports!: Table<TechnicalReport, string>
   syncMeta!: Table<SyncMeta, string>
   auth!: Table<AuthAccount, 'admin'>
 
@@ -43,6 +45,9 @@ export class SvtDatabase extends Dexie {
     })
     this.version(2).stores({
       auth: 'id',
+    })
+    this.version(3).stores({
+      technicalReports: 'id, orderId, reportYear, reportNumber, status, createdAt, updatedAt, deleted',
     })
   }
 }
@@ -208,7 +213,7 @@ export async function softDelete(table: 'clients' | 'equipment' | 'orders' | 'pr
 export async function resetLocalData(): Promise<void> {
   await db.transaction(
     'rw',
-    [db.settings, db.clients, db.equipment, db.orders, db.products, db.sales, db.transactions, db.cashSessions, db.syncMeta],
+    [db.settings, db.clients, db.equipment, db.orders, db.products, db.sales, db.transactions, db.cashSessions, db.technicalReports, db.syncMeta],
     async () => {
       await Promise.all([
         db.settings.clear(),
@@ -219,6 +224,7 @@ export async function resetLocalData(): Promise<void> {
         db.sales.clear(),
         db.transactions.clear(),
         db.cashSessions.clear(),
+        db.technicalReports.clear(),
         db.syncMeta.clear(),
       ])
       await db.settings.put(createDefaultSettings())

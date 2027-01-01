@@ -657,7 +657,7 @@ export async function moveOrderStatus(
   note?: string,
   waitReason?: Order['waitReason'],
 ): Promise<void> {
-  if (status === 'entregado' || status === 'no_reparado' || status === 'cancelado') {
+  if (status === 'entregado' || status === 'no_reparado' || status === 'cancelado' || status === 'garantia_rechazada') {
     throw new Error('Usa la acción de cierre, cancelación o entrega para este estado.')
   }
   const order = await db.orders.get(orderId)
@@ -719,7 +719,13 @@ export async function markReviewed(orderId: string): Promise<void> {
 export async function cancelOrder(orderId: string, reason: string, cancelledBy?: string): Promise<void> {
   const order = await db.orders.get(orderId)
   if (!order) throw new Error('Orden no encontrada')
-  if (order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado') return
+  if (
+    order.status === 'entregado' ||
+    order.status === 'no_reparado' ||
+    order.status === 'cancelado' ||
+    order.status === 'garantia_rechazada'
+  )
+    return
   const cleanReason = reason.trim()
   if (!cleanReason) throw new Error('Indica el motivo de la cancelación.')
   const now = nowIso()

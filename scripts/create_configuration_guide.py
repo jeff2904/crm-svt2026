@@ -1092,7 +1092,21 @@ add_bullets(
         "No borres los datos del sitio salvo que tengas respaldo: eso elimina IndexedDB local.",
     ],
 )
-add_heading(doc, "17.3 Pruebas mínimas del taller", 3)
+add_heading(doc, "17.3 Informe técnico de rechazo de garantía", 3)
+add_para(
+    doc,
+    "En una orden EG pulsa Rechazar garantía. Elige el motivo, adjunta de 3 a 6 fotos (falla, modelo/serie y evidencias), anota con círculos, flechas y texto libre, edita el contenido, firma como responsable y finaliza. El número anual se asigna al finalizar (por ejemplo, INFORME 2027 – N°001) y la orden pasa a Garantía rechazada. Descarga Word o PDF o comparte el PDF; si el cliente acepta reparación pagada, crea una FG vinculada, que copia solo cliente, equipo y falla reportada.",
+)
+add_bullets(
+    doc,
+    [
+        "Las plantillas por motivo y el listado de marcas se editan en Ajustes → Informes.",
+        "Las fotos 1 y 2 son obligatorias: falla y modelo/número de serie. Las demás sustentan humedad, oxidación, corrosión o daño físico.",
+        "El informe final queda bloqueado; el Word es editable y el PDF es la versión para enviar.",
+        "El informe puede entregarse al cliente como anexo del acta; el cliente firma solo el acta de entrega.",
+    ],
+)
+add_heading(doc, "17.4 Pruebas mínimas del taller", 3)
 add_checklist(
     doc,
     [
@@ -1101,6 +1115,7 @@ add_checklist(
         "Diagnóstico, aprobación, reparación, listo y entrega.",
         "QR de seguimiento desde otro teléfono.",
         "Ticket público con descarga PDF y documento correcto/incorrecto.",
+        "Rechazo de garantía con 3–6 fotos, anotaciones, firma, Word/PDF y FG vinculada.",
         "Caja, venta de mostrador, inventario y reportes.",
         "Respaldo JSON y restauración en otro navegador de prueba.",
         "Modo offline: desactivar red, recargar y seguir operando.",

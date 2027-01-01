@@ -43,7 +43,8 @@ export function isOrderClosed(order: Order): boolean {
     Boolean(order.closedAt) ||
     order.status === 'entregado' ||
     order.status === 'no_reparado' ||
-    order.status === 'cancelado'
+    order.status === 'cancelado' ||
+    order.status === 'garantia_rechazada'
   )
 }
 

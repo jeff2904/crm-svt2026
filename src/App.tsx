@@ -27,6 +27,8 @@ import SettingsPage from './pages/SettingsPage'
 import SeguimientoPage from './pages/SeguimientoPage'
 import TicketPublicPage from './pages/TicketPublicPage'
 import EquipoPage from './pages/EquipoPage'
+import InformesPage from './pages/InformesPage'
+import InformeTecnicoPage from './pages/InformeTecnicoPage'
 import { Button } from './components/ui/Button'
 import { PwaUpdatePrompt } from './components/ui/PwaUpdatePrompt'
 
@@ -117,6 +119,8 @@ export default function App() {
                         <Route path="recepcion" element={<RecepcionPage />} />
                         <Route path="ordenes" element={<OrdenesPage />} />
                         <Route path="ordenes/:id" element={<OrdenDetallePage />} />
+                        <Route path="informes" element={<InformesPage />} />
+                        <Route path="informes/:id" element={<InformeTecnicoPage />} />
                         <Route path="clientes" element={<ClientesPage />} />
                         <Route path="clientes/:id" element={<ClienteDetallePage />} />
                         <Route path="ventas" element={<VentasPage />} />

@@ -61,7 +61,7 @@ export default function OrdenesPage() {
 
   const stats = useMemo(() => {
     const active = orders.filter(
-      (o) => o.status !== 'entregado' && o.status !== 'no_reparado' && o.status !== 'cancelado',
+      (o) => o.status !== 'entregado' && o.status !== 'no_reparado' && o.status !== 'cancelado' && o.status !== 'garantia_rechazada',
     )
     const risk = active.filter((o) => abandonmentInfo(o, settings).level === 'over')
     const pending = active.reduce((acc, o) => acc + Math.max(0, orderBalance(o)), 0)
@@ -74,7 +74,13 @@ export default function OrdenesPage() {
     const digits = onlyDigits(query)
     const rows = orders.filter((order) => {
       if (status === 'active') {
-        if (order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado') return false
+        if (
+          order.status === 'entregado' ||
+          order.status === 'no_reparado' ||
+          order.status === 'cancelado' ||
+          order.status === 'garantia_rechazada'
+        )
+          return false
       } else if (status !== 'all' && order.status !== status) {
         return false
       }
@@ -267,7 +273,7 @@ function OrderRow({
 }) {
   const abandonment = abandonmentInfo(order, settings)
   const balance = orderBalance(order)
-  const closed = order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado'
+  const closed = order.status === 'entregado' || order.status === 'no_reparado' || order.status === 'cancelado' || order.status === 'garantia_rechazada'
   const alerts = orderAlerts(order, settings)
     .filter((alert) => alert.kind !== 'abandonment')
     .sort((a, b) => alertPriority(a) - alertPriority(b) || b.days - a.days)

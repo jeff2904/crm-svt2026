@@ -78,7 +78,7 @@ function makeAlert(
  * respetan cambios de configuración y feriados sin migraciones.
  */
 export function orderAlerts(order: Order, settings: Settings, now = new Date()): OrderAlert[] {
-  if (order.status === 'entregado' || order.status === 'cancelado') return []
+  if (order.status === 'entregado' || order.status === 'cancelado' || order.status === 'garantia_rechazada') return []
 
   const config = settings.operation.alerts ?? FALLBACK
   const holidays = config.holidays ?? []

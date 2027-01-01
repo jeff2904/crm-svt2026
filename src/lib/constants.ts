@@ -61,6 +61,13 @@ export const ORDER_STATUS_META: Record<
     tone: 'danger',
     step: 5,
   },
+  garantia_rechazada: {
+    label: 'Garantía rechazada',
+    short: 'Garantía rechazada',
+    description: 'La marca rechazó la garantía por humedad, líquido o daño físico. Se generó el informe técnico.',
+    tone: 'danger',
+    step: 5,
+  },
   entregado: {
     label: 'Entregado (Cerrado)',
     short: 'Entregado',
@@ -165,6 +172,7 @@ export const APP_NAV = [
   { to: '/', label: 'Panel', icon: 'layout-dashboard', end: true },
   { to: '/recepcion', label: 'Recepción', icon: 'package-plus' },
   { to: '/ordenes', label: 'Órdenes', icon: 'clipboard-list' },
+  { to: '/informes', label: 'Informes', icon: 'file-text' },
   { to: '/clientes', label: 'Clientes', icon: 'users' },
   { to: '/ventas', label: 'Ventas', icon: 'shopping-cart' },
   { to: '/inventario', label: 'Inventario', icon: 'boxes' },

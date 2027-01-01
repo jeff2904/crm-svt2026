@@ -10,6 +10,7 @@ import {
   Cloud,
   CloudOff,
   Download,
+  FileText,
   LayoutDashboard,
   Landmark,
   LockKeyhole,
@@ -43,6 +44,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   'layout-dashboard': LayoutDashboard,
   'package-plus': PackagePlus,
   'clipboard-list': ClipboardList,
+  'file-text': FileText,
   users: Users,
   'shopping-cart': ShoppingCart,
   boxes: Boxes,
@@ -55,6 +57,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '': 'Panel',
   recepcion: 'Recepción',
   ordenes: 'Órdenes',
+  informes: 'Informes',
   clientes: 'Clientes',
   ventas: 'Ventas',
   inventario: 'Inventario',
@@ -180,7 +183,9 @@ export function AppShell() {
 
   const counts = useLiveQuery(async () => {
     const orders = activeRows(await db.orders.toArray())
-    const active = orders.filter((o) => o.status !== 'entregado' && o.status !== 'no_reparado' && o.status !== 'cancelado')
+    const active = orders.filter(
+      (o) => o.status !== 'entregado' && o.status !== 'no_reparado' && o.status !== 'cancelado' && o.status !== 'garantia_rechazada',
+    )
     return {
       active: active.length,
       ready: active.filter((o) => o.status === 'listo').length,
