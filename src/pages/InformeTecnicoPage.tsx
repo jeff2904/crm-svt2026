@@ -24,7 +24,6 @@ import {
   reportTitle,
   updateTechnicalReport,
 } from '../lib/technical-reports'
-import { buildReportDocx, buildReportPdf, photoLabel, reportFileName } from '../lib/report-export'
 import { compressImage, copyText, formatDate, formatDateTime, uuid } from '../lib/utils'
 import { useSettings } from '../providers/SettingsProvider'
 import { useAuth } from '../providers/AuthProvider'
@@ -54,6 +53,13 @@ function orderedPhotos(photos: TechnicalReportPhoto[]): TechnicalReportPhoto[] {
   ]
 }
 
+function photoLabel(photo: TechnicalReportPhoto, photos: TechnicalReportPhoto[]): string {
+  if (photo.role === 'failure') return 'Evidencia de la falla'
+  if (photo.role === 'serial') return 'Modelo y N° de serie'
+  const evidence = photos.filter((item) => item.role === 'evidence')
+  return `Evidencia ${Math.max(1, evidence.findIndex((item) => item.id === photo.id) + 1)}`
+}
+
 function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -73,7 +79,7 @@ export default function InformeTecnicoPage() {
   const toast = useToast()
   const report = useLiveQuery(async () => {
     const row = await db.technicalReports.get(id)
-    return row && !row.deleted ? row : undefined
+    return row && !row.deleted ? row : null
   }, [id])
   const order = useLiveQuery(async () => {
     if (!report?.orderId) return undefined
@@ -98,6 +104,14 @@ export default function InformeTecnicoPage() {
   const editable = Boolean(draft && draft.status === 'draft')
   const photos = useMemo(() => (draft ? orderedPhotos(draft.photos) : []), [draft])
   const findingsText = reportFindingsSummary(draft?.findings)
+
+  if (report === undefined) {
+    return (
+      <div className="card p-8 text-center text-[13px] text-muted">
+        Cargando informe técnico…
+      </div>
+    )
+  }
 
   if (!report || !draft) {
     return (
@@ -167,8 +181,9 @@ export default function InformeTecnicoPage() {
   const exportFile = async (extension: 'docx' | 'pdf') => {
     setBusy(extension)
     try {
-      const blob = extension === 'pdf' ? await buildReportPdf(draft) : await buildReportDocx(draft)
-      downloadBlob(blob, reportFileName(draft, extension))
+      const exporter = await import('../lib/report-export')
+      const blob = extension === 'pdf' ? await exporter.buildReportPdf(draft) : await exporter.buildReportDocx(draft)
+      downloadBlob(blob, exporter.reportFileName(draft, extension))
       toast.success(extension === 'pdf' ? 'PDF descargado' : 'Word descargado')
     } catch (error) {
       toast.error('No se pudo generar el archivo', error instanceof Error ? error.message : undefined)
@@ -180,8 +195,9 @@ export default function InformeTecnicoPage() {
   const sharePdf = async () => {
     setBusy('share')
     try {
-      const blob = await buildReportPdf(draft)
-      const file = new File([blob], reportFileName(draft, 'pdf'), { type: 'application/pdf' })
+      const exporter = await import('../lib/report-export')
+      const blob = await exporter.buildReportPdf(draft)
+      const file = new File([blob], exporter.reportFileName(draft, 'pdf'), { type: 'application/pdf' })
       const shareData: ShareData = { files: [file], title: reportTitle(draft), text: `Informe técnico ${reportTitle(draft)}` }
       if (navigator.canShare?.(shareData)) {
         await navigator.share(shareData)

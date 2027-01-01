@@ -214,7 +214,7 @@ async function claimReportNumber(): Promise<{ year: number; sequence: number; nu
     .map((row) => row.reportSequence as number)
   const maxExisting = existing.length ? Math.max(...existing) : 0
 
-  const claim = await claimCloudFolio(settings, 'INF')
+  const claim = await claimCloudFolio(settings, 'INF', 1_200)
   if (claim) {
     const parts = claim.folio.split('-')
     const claimYear = Number(parts[parts.length - 2]) || year
