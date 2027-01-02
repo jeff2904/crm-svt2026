@@ -1,5 +1,5 @@
 import { db, ensureDatabase } from './db'
-import type { AuthAccount } from './types'
+import type { AccessRole, AuthAccount } from './types'
 
 const ID = 'admin' as const
 const ITERATIONS = 210_000
@@ -118,6 +118,8 @@ export async function prepareAdminAccount(input: { name: string; email: string; 
       id: ID,
       name: input.name.trim() || email.split('@')[0],
       email,
+      role: 'admin',
+      provider: 'local',
       ...hashes,
       iterations: ITERATIONS,
       recoveryIterations: RECOVERY_ITERATIONS,
@@ -141,9 +143,66 @@ export async function savePreparedAccount(account: AuthAccount): Promise<void> {
   })
 }
 
+export function pinIssues(pin: string): string[] {
+  const issues: string[] = []
+  if (!/^\d{4,6}$/.test(pin)) issues.push('El PIN debe tener entre 4 y 6 dígitos.')
+  return issues
+}
+
+/** Crea la cuenta local (PIN) de un usuario que ya fue validado en la nube. */
+export async function prepareCloudDeviceAccount(input: {
+  name: string
+  email?: string
+  pin: string
+  role: AccessRole
+  cloudUserId: string
+  cloudShopId: string
+}): Promise<AuthAccount> {
+  const issues = pinIssues(input.pin)
+  if (issues.length > 0) throw new Error(issues[0])
+  const now = new Date().toISOString()
+  const recoveryCode = generateRecoveryCode()
+  const hashes = await buildHashes(input.pin, recoveryCode)
+  return {
+    id: ID,
+    name: input.name.trim() || 'Usuario del taller',
+    email: normalizeEmail(input.email || ''),
+    role: input.role,
+    provider: 'cloud',
+    cloudUserId: input.cloudUserId,
+    cloudShopId: input.cloudShopId,
+    ...hashes,
+    iterations: ITERATIONS,
+    recoveryIterations: RECOVERY_ITERATIONS,
+    failedAttempts: 0,
+    recoveryAttempts: 0,
+    lockedUntil: null,
+    lastLoginAt: null,
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+/** Reemplaza la cuenta local del dispositivo por la identidad validada en la nube. */
+export async function saveCloudDeviceAccount(account: AuthAccount): Promise<void> {
+  await ensureDatabase()
+  await db.auth.put({ ...account, id: ID })
+}
+
 export async function getAuthAccount(): Promise<AuthAccount | null> {
   await ensureDatabase()
-  return (await db.auth.get(ID)) ?? null
+  const account = (await db.auth.get(ID)) ?? null
+  if (!account) return null
+  if (!account.role || !account.provider) {
+    const migrated: AuthAccount = {
+      ...account,
+      role: account.role || 'admin',
+      provider: account.provider || 'local',
+    }
+    await db.auth.put(migrated)
+    return migrated
+  }
+  return account
 }
 
 async function registerFailure(account: AuthAccount, kind: 'password' | 'recovery'): Promise<never> {
@@ -229,6 +288,28 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (!account) throw new Error('No hay una cuenta configurada en este dispositivo.')
   await verifyPassword(account.email, currentPassword)
   return applyNewPassword(account, newPassword)
+}
+
+/** Cambia solo el PIN de desbloqueo local de una cuenta administrada en la nube. */
+export async function changeCloudPin(currentPin: string, newPin: string): Promise<void> {
+  const account = await getAuthAccount()
+  if (!account || account.provider !== 'cloud') {
+    throw new Error('Este dispositivo no usa un PIN de nube.')
+  }
+  await verifyPassword(account.email, currentPin)
+  const issues = pinIssues(newPin)
+  if (issues.length > 0) throw new Error(issues[0])
+  const recoveryCode = generateRecoveryCode()
+  const hashes = await buildHashes(newPin, recoveryCode)
+  await db.auth.update(ID, {
+    ...hashes,
+    iterations: ITERATIONS,
+    recoveryIterations: RECOVERY_ITERATIONS,
+    failedAttempts: 0,
+    recoveryAttempts: 0,
+    lockedUntil: null,
+    updatedAt: new Date().toISOString(),
+  })
 }
 
 export async function resetPasswordWithRecovery(email: string, code: string, newPassword: string): Promise<string> {

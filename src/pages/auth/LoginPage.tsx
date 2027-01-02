@@ -6,10 +6,13 @@ import { PasswordInput } from '../../components/auth/PasswordInput'
 import { Button } from '../../components/ui/Button'
 import { Checkbox, Field, Input } from '../../components/ui/Field'
 import { useAuth } from '../../providers/AuthProvider'
+import { useSettings } from '../../providers/SettingsProvider'
 import { lastEmail } from '../../lib/auth-session'
+import { resolveCloudConfig } from '../../lib/cloud-config'
 
 export default function LoginPage() {
-  const { status, signIn } = useAuth()
+  const { status, account, signIn, signInPin } = useAuth()
+  const { settings } = useSettings()
   const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState(() => lastEmail())
@@ -19,22 +22,26 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false)
 
   const from = (location.state as { from?: string } | null)?.from || '/'
+  const pinOnly = account?.provider === 'cloud'
+  const cloudAvailable = Boolean(resolveCloudConfig(settings))
 
   if (status === 'loading') return <AuthSplash />
   if (status === 'setup') return <Navigate to="/setup" replace />
+  if (status === 'cloud') return <Navigate to="/acceso" replace />
   if (status === 'authenticated' || status === 'locked') return <Navigate to="/" replace />
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (busy) return
     setError(null)
-    if (!email.trim() || !password) {
-      setError('Ingresa tu correo y contraseña.')
+    if ((!pinOnly && !email.trim()) || !password) {
+      setError(pinOnly ? 'Ingresa tu PIN local.' : 'Ingresa tu correo y contraseña.')
       return
     }
     setBusy(true)
     try {
-      await signIn(email, password, remember)
+      if (pinOnly) await signInPin(password, remember)
+      else await signIn(email, password, remember)
       navigate(from, { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.')
@@ -46,27 +53,33 @@ export default function LoginPage() {
   return (
     <AuthLayout
       badge="Acceso privado"
-      title="Bienvenido de nuevo"
-      subtitle="Ingresa con la cuenta de administrador de este taller. La app sigue funcionando sin internet."
+      title={pinOnly ? 'Desbloquear este dispositivo' : 'Bienvenido de nuevo'}
+      subtitle={
+        pinOnly
+          ? 'Ingresa el PIN local que creaste al vincular este dispositivo. Funciona sin internet.'
+          : 'Ingresa con la cuenta de administrador de este taller. La app sigue funcionando sin internet.'
+      }
     >
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Correo electrónico" required>
-          <Input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="username"
-            placeholder="admin@taller.com"
-            autoFocus
-          />
-        </Field>
+        {!pinOnly && (
+          <Field label="Correo electrónico" required>
+            <Input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="username"
+              placeholder="admin@taller.com"
+              autoFocus
+            />
+          </Field>
+        )}
 
         <PasswordInput
-          label="Contraseña"
+          label={pinOnly ? 'PIN local' : 'Contraseña'}
           value={password}
           onChange={setPassword}
           autoComplete="current-password"
-          placeholder="Tu contraseña"
+          placeholder={pinOnly ? 'Tu PIN local' : 'Tu contraseña'}
           required
         />
 
@@ -76,8 +89,8 @@ export default function LoginPage() {
             onCheckedChange={setRemember}
             label="Mantener sesión iniciada"
           />
-          <Link to="/recuperar" className="text-[11.5px] font-semibold text-brand hover:underline">
-            ¿Olvidaste tu contraseña?
+          <Link to={pinOnly ? '/acceso' : '/recuperar'} className="text-[11.5px] font-semibold text-brand hover:underline">
+            {pinOnly ? '¿Olvidaste tu PIN? Usar cuenta del taller' : '¿Olvidaste tu contraseña?'}
           </Link>
         </div>
 
@@ -89,14 +102,24 @@ export default function LoginPage() {
         )}
 
         <Button type="submit" size="lg" className="w-full" loading={busy} rightIcon={ArrowRight}>
-          Iniciar sesión
+          {pinOnly ? 'Desbloquear' : 'Iniciar sesión'}
         </Button>
+
+        {!pinOnly && cloudAvailable && (
+          <Link
+            to="/acceso"
+            className="flex items-center justify-center rounded-xl border border-line bg-surface px-3 py-2.5 text-[12px] font-semibold text-brand hover:border-brand/40"
+          >
+            Entrar con la cuenta del taller en la nube
+          </Link>
+        )}
 
         <div className="flex items-start gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-muted">
           <LockKeyhole className="mt-0.5 h-3.5 w-3.5 shrink-0 text-eg" />
           <p className="text-[10.5px] leading-relaxed">
-            Acceso local protegido. La cuenta y los datos viven en este dispositivo; Supabase solo se usa si activas la
-            sincronización.
+            {pinOnly
+              ? 'Esta cuenta está vinculada a la nube. El PIN solo desbloquea este dispositivo; la contraseña del taller no se guarda aquí.'
+              : 'Acceso local protegido. La cuenta y los datos viven en este dispositivo; Supabase solo se usa si activas la sincronización.'}
           </p>
         </div>
       </form>

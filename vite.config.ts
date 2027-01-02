@@ -36,7 +36,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2,ttf,webmanifest}'],
         navigateFallback: 'index.html',
         // /s/CODIGO pertenece a la Netlify Function de seguimiento.
         navigateFallbackDenylist: [/^\/s\//, /^\/t\//, /^\/\.netlify\//],

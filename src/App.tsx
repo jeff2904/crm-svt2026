@@ -5,7 +5,7 @@ import { ToastProvider } from './components/ui/Toast'
 import { ConfirmProvider } from './components/ui/Modal'
 import { SettingsProvider } from './providers/SettingsProvider'
 import { SeasonalThemeProvider } from './providers/SeasonalThemeProvider'
-import { AuthProvider } from './providers/AuthProvider'
+import { AuthProvider, useAuth } from './providers/AuthProvider'
 import { SyncProvider } from './providers/SyncProvider'
 import { PrintProvider } from './providers/PrintProvider'
 import { AppShell } from './components/layout/AppShell'
@@ -13,7 +13,10 @@ import { RequireAuth } from './components/auth/RequireAuth'
 import LoginPage from './pages/auth/LoginPage'
 import SetupPage from './pages/auth/SetupPage'
 import RecoveryPage from './pages/auth/RecoveryPage'
+import CloudAccessPage from './pages/auth/CloudAccessPage'
+import { RequireRole } from './components/auth/RequireRole'
 import DashboardPage from './pages/DashboardPage'
+import TechnicianDashboardPage from './pages/TechnicianDashboardPage'
 import RecepcionPage from './pages/recepcion/RecepcionPage'
 import OrdenesPage from './pages/OrdenesPage'
 import OrdenDetallePage from './pages/OrdenDetallePage'
@@ -97,6 +100,11 @@ function NotFoundPage() {
   )
 }
 
+function HomePage() {
+  const { role } = useAuth()
+  return role === 'technician' ? <TechnicianDashboardPage /> : <DashboardPage />
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -113,9 +121,10 @@ export default function App() {
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/setup" element={<SetupPage />} />
                     <Route path="/recuperar" element={<RecoveryPage />} />
+                    <Route path="/acceso" element={<CloudAccessPage />} />
                     <Route element={<RequireAuth />}>
                       <Route element={<AppShell />}>
-                        <Route index element={<DashboardPage />} />
+                        <Route index element={<HomePage />} />
                         <Route path="recepcion" element={<RecepcionPage />} />
                         <Route path="ordenes" element={<OrdenesPage />} />
                         <Route path="ordenes/:id" element={<OrdenDetallePage />} />
@@ -123,11 +132,11 @@ export default function App() {
                         <Route path="informes/:id" element={<InformeTecnicoPage />} />
                         <Route path="clientes" element={<ClientesPage />} />
                         <Route path="clientes/:id" element={<ClienteDetallePage />} />
-                        <Route path="ventas" element={<VentasPage />} />
-                        <Route path="inventario" element={<InventarioPage />} />
-                        <Route path="caja" element={<CajaPage />} />
-                        <Route path="reportes" element={<ReportesPage />} />
-                        <Route path="ajustes" element={<SettingsPage />} />
+                        <Route path="ventas" element={<RequireRole role="admin"><VentasPage /></RequireRole>} />
+                        <Route path="inventario" element={<RequireRole role="admin"><InventarioPage /></RequireRole>} />
+                        <Route path="caja" element={<RequireRole role="admin"><CajaPage /></RequireRole>} />
+                        <Route path="reportes" element={<RequireRole role="admin"><ReportesPage /></RequireRole>} />
+                        <Route path="ajustes" element={<RequireRole role="admin"><SettingsPage /></RequireRole>} />
                         <Route path="e/:code" element={<EquipoPage />} />
                       </Route>
                     </Route>

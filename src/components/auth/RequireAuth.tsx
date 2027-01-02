@@ -12,6 +12,9 @@ export function RequireAuth() {
   if (status === 'unauthenticated') {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   }
+  if (status === 'cloud') {
+    return <Navigate to="/acceso" replace state={{ from: location.pathname + location.search }} />
+  }
   return (
     <>
       <Outlet />

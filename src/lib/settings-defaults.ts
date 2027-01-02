@@ -199,6 +199,7 @@ export function createDefaultSettings(): Settings {
       shortLinkBase: '',
     },
     reports: {
+      version: 4,
       brands: DEFAULT_REPORT_BRANDS.map((brand) => ({ ...brand })),
       reasons: DEFAULT_REPORT_REASONS.map((reason) => ({ ...reason })),
       defaultReference: DEFAULT_REPORT_REFERENCE,

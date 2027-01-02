@@ -103,16 +103,24 @@ Verificación: `npm run typecheck`, `npm run build`, prueba de recarga **offline
 
 ### Acceso y seguridad
 
-- En el primer arranque se crea una **cuenta local de administrador** (correo + contraseña).
-- La contraseña se guarda con **PBKDF2-SHA-256, sal aleatoria y 210.000 iteraciones**; nunca en texto plano.
-- Se genera un **código de recuperación de 16 caracteres** que se muestra una sola vez. Sin ese código no hay recuperación local.
-- La sesión se puede recordar; en escritorio la app se bloquea por inactividad (15 minutos por defecto, configurable en **Ajustes → Seguridad**).
-- Al bloquearse aparece una pantalla de desbloqueo; el trabajo abierto no se pierde.
-- La contraseña se cambia en **Ajustes → Seguridad** y genera un nuevo código de recuperación.
-- La cuenta es **local a este dispositivo/origen** y no se sincroniza. En producción o en otro equipo hay que crear/restaurar su propio acceso.
-- La autenticación de Supabase (correo/contraseña) es independiente y solo se usa para sincronizar.
+Hay tres capas complementarias:
 
-> Es una protección de acceso local, no un servidor de identidad. Un atacante con acceso físico y herramientas de desarrollo podría manipular IndexedDB; para ese nivel se necesitaría autenticación remota obligatoria.
+- **Cuenta del taller en la nube (Supabase Auth):** correo + contraseña; es la identidad principal y la recuperación maestra. Un dispositivo nuevo muestra **Mi cuenta**, no “Crear cuenta”.
+- **PIN local:** protege el desbloqueo del dispositivo y permite trabajar sin internet. Se crea al autorizar el dispositivo; no se sincroniza ni reemplaza la contraseña de la cuenta.
+- **Vinculación por QR:** desde **Ajustes → Dispositivos**, un administrador genera una invitación temporal de un solo uso para un administrador o un técnico. El dispositivo nuevo escanea el QR y crea su PIN local. No recibe la contraseña del administrador ni crea una cuenta con correo.
+
+La contraseña local heredada sigue disponible en equipos que ya tenían una cuenta local; si se quiere migrar al acceso en la nube, el usuario entra una vez desde **Entrar con la cuenta del taller** y define su nuevo PIN. Los dispositivos técnicos reciben una identidad técnica de Supabase, de modo que el administrador puede revocarlos individualmente.
+
+Los roles son:
+
+- **Administrador:** acceso completo, ajustes, ventas, caja, inventarios, reportes, dispositivos y sincronización.
+- **Técnico:** panel operativo, recepción, órdenes, clientes/equipos, informes y los cobros necesarios de una orden. El servidor bloquea la escritura de configuración, ventas, caja, inventario, reportes financieros y ajustes; no puede gestionar dispositivos ni usuarios.
+
+Los datos locales se siguen guardando en IndexedDB y se sincronizan con Supabase. Un dispositivo nuevo necesita internet la primera vez para autenticarse o canjear el QR; después puede trabajar sin conexión.
+
+La contraseña de la cuenta local se guarda con **PBKDF2-SHA-256, sal aleatoria y 210.000 iteraciones**; el PIN local de un dispositivo en la nube usa el mismo mecanismo. La sesión puede recordarse y se bloquea por inactividad (15 minutos por defecto, configurable en **Ajustes → Seguridad**).
+
+> La cuenta local heredada es una protección de dispositivo; el administrador puede revocar un dispositivo vinculado, pero un atacante con acceso físico y DevTools todavía podría manipular IndexedDB para el uso local. Para que la revocación sea inmediata también en modo offline se requeriría cifrado de datos local con llave de servidor.
 
 ---
 
@@ -159,9 +167,10 @@ utilidad neta           = ingresos − costos directos − gastos operativos
 
 | Ruta | Módulo | Puntos clave |
 |---|---|---|
-| `/login` | Inicio de sesión | Cuenta local, contraseña, sesión recordada, bloqueo |
-| `/setup` | Primer inicio | Crear administrador + código de recuperación |
-| `/recuperar` | Recuperación | Restablecer contraseña con código |
+| `/login` | Inicio de sesión | PIN local/cuenta heredada, sesión recordada, bloqueo |
+| `/acceso` | Acceso del taller | Mi cuenta de Supabase, vinculación QR, PIN local |
+| `/setup` | Primer inicio local | Crear administrador local + código de recuperación |
+| `/recuperar` | Recuperación local | Restablecer contraseña con código local |
 | `/` | Panel | KPIs, ingresos 7 días, alertas, últimas recepciones, resumen del mes |
 | `/recepcion` | Wizard 4 pasos | Buscador local, DNI/RUC API, QR de activo, firma, QR de seguimiento |
 | `/ordenes` | Órdenes | Búsqueda, filtros, estados, abandono, saldos, WhatsApp |
@@ -320,12 +329,15 @@ En una orden EG se puede abrir **Rechazar garantía**. El flujo:
 2. Adjunta entre 3 y 6 fotos:
    - Foto 1: evidencia de la falla.
    - Foto 2: modelo y número de serie.
-   - Fotos 3–6: humedad, oxidación, corrosión o daño físico.
+   - Foto 3 (opcional): adicional.
+   - Galería: humedad, oxidación, corrosión o daño físico.
 3. Anota las fotos con círculos, flechas y texto libre. La foto original se conserva.
 4. Edita el contenido del informe. Las plantillas por motivo y el listado de marcas se editan en **Ajustes → Informes**.
 5. Firma como responsable y finaliza. Se asigna el número anual `INFORME 2027 – N°001` y la orden pasa a **Garantía rechazada**.
 6. Descarga Word o PDF o comparte el PDF por WhatsApp.
 7. Si el cliente acepta reparación pagada, crea una **FG vinculada**. Solo copia cliente, equipo y falla reportada; la EG conserva informe, evidencias y trazabilidad.
+
+El informe final usa el diseño A4 de la aplicación de informes: tipografía Inter, tabla de encabezado, fotos en dos columnas con recorte proporcional, logos de pie, firma del responsable y pie final del taller. El PDF se genera por secciones con `html2canvas` + `jsPDF`; el Word es un `.docx` real con la misma estructura, fuentes y tamaños, y se ajusta al máximo al PDF.
 
 El informe final queda bloqueado como versión final. El cliente firma el acta de entrega; el informe lleva la firma del responsable de la revisión. La numeración es anual y el contador se puede revisar en **Ajustes → Operación → Correlativos**.
 
@@ -376,25 +388,29 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 ## 10. Configurar Supabase (opcional)
 
 1. Crea un proyecto en [supabase.com](https://supabase.com).
-2. En **SQL Editor** ejecuta [`supabase/schema.sql`](supabase/schema.sql). También puedes descargarlo desde Ajustes → Integraciones.
+2. En **SQL Editor** ejecuta [`supabase/schema.sql`](supabase/schema.sql) si es un proyecto nuevo. Si ya tienes la instalación anterior, ejecuta solo [`supabase/migrations/20270102_access_devices_roles.sql`](supabase/migrations/20270102_access_devices_roles.sql). También puedes copiar el SQL desde Ajustes → Integraciones.
 3. Activa **Authentication → Providers → Email**. Para pruebas rápidas puedes desactivar la confirmación por correo.
-4. En Ajustes → Integraciones → Sincronización:
-   - URL del proyecto (`https://xxxx.supabase.co`)
-   - `anon key` (clave pública)
-   - Correo y contraseña → **Crear cuenta** o **Conectar**
-5. El sistema crea el taller y la membresía, guarda el `shopId` y sincroniza.
-6. En el segundo dispositivo, inicia sesión con la misma cuenta; recupera el taller y descarga los datos.
+4. Activa **Authentication → Providers → Anonymous Sign-Ins**. Lo necesitan los dispositivos vinculados por QR para obtener una identidad técnica propia.
+5. En Ajustes → Integraciones → Sincronización conecta el taller con la URL, la `anon key` y la cuenta del taller. Esto crea el taller y el primer propietario.
+6. Para que un **dispositivo nuevo** pueda mostrar “Mi cuenta” sin pedir primero la configuración, declara en el hosting (por ejemplo Netlify → Site configuration → Environment variables) y vuelve a desplegar:
+   - `VITE_SUPABASE_URL=https://tu-proyecto.supabase.co`
+   - `VITE_SUPABASE_ANON_KEY=tu-anon-key`
+   - Opcional: `VITE_SUPABASE_SHOP_ID=...` si la cuenta administra más de un taller.
+   La `anon key` es pública por diseño; la seguridad está en RLS.
+7. En un dispositivo nuevo elige **Mi cuenta** e inicia sesión con el correo del taller, o **Vincular dispositivo** si tienes un QR generado desde Ajustes → Dispositivos. El CRM descarga los datos y pide un PIN local.
 
 ### Esquema de nube
 
-- `shops`, `shop_members`: taller y usuarios.
+- `shops`, `shop_members`: taller y usuarios con rol `owner`, `admin` o `technician`.
 - `sync_rows`: espejo genérico por `(shop_id, entity, row_id)`.
 - `sync_rows_lww_guard`: trigger que impide que un upsert atrasado pise una fila más nueva.
 - `shop_counters` + `claim_folio()`: contador atómico por taller para evitar correlativos duplicados.
+- `shop_devices` + `device_pairings`: dispositivos vinculados e invitaciones QR temporales de un solo uso.
+- `create_device_pairing`, `redeem_device_pairing`, `list_shop_devices`, `revoke_shop_device`: invitaciones y revocación.
 - Publicación Realtime de `sync_rows` para reflejar cambios entre navegadores.
 - `get_or_create_shop(uuid, text)`: empareja la cuenta con un taller.
 - `public_track(text)`: consulta pública mínima para el QR del cliente.
-- RLS: solo miembros del taller acceden a sus filas; `public_track` es la única lectura anónima.
+- RLS: los administradores acceden a todo; los técnicos leen su operación y escriben `clients`, `equipment`, `orders`, `technicalReports` y `transactions` (pagos de sus órdenes). `settings` solo lo leen; no escriben configuración ni finanzas administrativas. `public_track` es la única lectura anónima.
 
 ---
 
@@ -491,8 +507,8 @@ La guía paso a paso de producción (Supabase, API DNI/RUC, hosting, HTTPS, chec
 ## 14. Limitaciones conocidas y siguientes pasos
 
 - **Sync LWW + Realtime**: resolución por `updatedAt`, sin merge campo a campo. Los correlativos se reservan en la nube cuando hay conexión; si dos dispositivos crean órdenes **offline** simultáneamente, el fallback local aún podría repetir folios. Para evitarlo por completo se necesitaría reservar bloques offline.
-- **Roles**: hay una cuenta local de administrador y bloqueo por inactividad, pero un solo nivel de permisos. Multiusuario con roles (técnico/ventas) requiere una fase adicional.
-- **Acceso local**: la contraseña y el código protegen el uso casual del dispositivo. Un atacante con acceso físico y DevTools puede manipular IndexedDB; para seguridad fuerte se requiere autenticación remota obligatoria.
+- **Roles y dispositivos**: el servidor ya diferencia `owner`, `admin` y `technician` y aplica RLS. No hay todavía una pantalla para invitar técnicos por correo (los técnicos entran por QR); la asignación de órdenes a un técnico concreto tampoco existe.
+- **Acceso local**: el PIN y la sesión local protegen el uso casual del dispositivo. Un atacante con acceso físico y DevTools puede manipular IndexedDB; la revocación en la nube impide sincronizar, pero el dispositivo puede conservar datos descargados mientras esté sin conexión.
 - **Impuestos**: los importes se tratan como precios finales; no se calcula IGV ni comprobantes electrónicos SUNAT. Se puede añadir una capa tributaria.
 - **PWA manifest**: nombre/íconos de instalación estáticos; el resto de la marca es dinámico. Para licenciar a otro taller, genera un build con su manifest.
 - **Seguimiento sin nube**: el QR del cliente requiere Supabase para abrirse en un teléfono ajeno; sin nube funciona en el dispositivo del taller.

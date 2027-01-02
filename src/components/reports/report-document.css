@@ -1,0 +1,221 @@
+/* Diseño del informe técnico. Todos los selectores viven dentro de .svt-report
+   para no afectar el resto de la aplicación. */
+.svt-report {
+  color: #000;
+  font-family: 'Inter Variable', 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-weight: 400;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.svt-report .report {
+  background: #fff;
+  width: 100%;
+  max-width: 760px;
+  padding: 24px 18px 40px;
+  box-shadow: 0 8px 24px rgba(11, 59, 68, 0.1);
+  min-height: 600px;
+  display: flex;
+  flex-direction: column;
+  color: #000;
+  border-radius: 6px;
+  font-family: 'Inter Variable', 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  overflow-wrap: anywhere;
+  margin: 0 auto;
+}
+@media (min-width: 640px) {
+  .svt-report .report {
+    padding: 40px 50px;
+    min-height: 900px;
+  }
+}
+.svt-report .rep-title {
+  text-align: center;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.5px;
+  margin-bottom: 10px;
+  color: #000;
+}
+@media (min-width: 640px) {
+  .svt-report .rep-title { font-size: 16px; }
+}
+.svt-report table.meta-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+.svt-report table.meta-table td {
+  border: 1px solid #999;
+  padding: 6px 9px;
+  color: #000;
+  vertical-align: top;
+}
+.svt-report table.meta-table td.lbl {
+  width: 110px;
+  text-align: right;
+  font-style: italic;
+  color: #000;
+  background: #fafafa;
+}
+.svt-report table.meta-table td.val {
+  font-weight: 700;
+  color: #000;
+}
+.svt-report h2.sec {
+  font-size: 13.5px;
+  color: #000;
+  font-weight: 700;
+  margin: 14px 0 6px 0;
+  letter-spacing: 0.3px;
+}
+.svt-report h3.subsec {
+  font-size: 12.5px;
+  color: #000;
+  font-weight: 700;
+  margin: 10px 0 5px 0;
+}
+.svt-report .page-break {
+  page-break-before: always;
+  break-before: page;
+}
+.svt-report .cuerpo p {
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: justify;
+  margin: 0 0 6px 0;
+  color: #000;
+}
+.svt-report table.resumen-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  margin-top: 6px;
+  color: #000;
+}
+.svt-report table.resumen-table th,
+.svt-report table.resumen-table td {
+  border: 1px solid #999;
+  padding: 7px 9px;
+  text-align: left;
+  color: #000;
+  vertical-align: top;
+}
+.svt-report table.resumen-table th {
+  background: #eef3f2;
+  font-weight: 700;
+  text-transform: uppercase;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  color-adjust: exact;
+}
+.svt-report table.resumen-table th:nth-child(1) { width: 17%; }
+.svt-report table.resumen-table th:nth-child(2) { width: 12%; }
+.svt-report table.resumen-table th:nth-child(3) { width: 16%; }
+.svt-report table.resumen-table th:nth-child(4) { width: 19%; }
+.svt-report table.resumen-table th:nth-child(5) { width: 36%; }
+.svt-report ul.antecedentes {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 12.5px;
+  color: #000;
+}
+.svt-report ul.antecedentes li { margin-bottom: 4px; }
+.svt-report ul.antecedentes b { color: #000; }
+.svt-report ul.diag-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.svt-report ol.conclusiones {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.svt-report ol.conclusiones li {
+  margin-bottom: 8px;
+  text-align: justify;
+}
+.svt-report .fotos-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 10px;
+}
+.svt-report .foto-box { text-align: center; }
+.svt-report .foto-box img {
+  width: 100%;
+  height: 280px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid #999;
+}
+.svt-report .fotos-grid.pdf-flex { display: flex; gap: 18px; }
+.svt-report .fotos-grid.pdf-flex .foto-box {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 50%;
+}
+.svt-report .foto-caption {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #fff;
+  border: 1px solid #999;
+  border-radius: 4px;
+  padding: 4px 8px;
+  max-width: 90%;
+}
+.svt-report .firma-final {
+  margin-top: auto;
+  padding-top: 140px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+@media (min-width: 640px) {
+  .svt-report .firma-final { padding-top: 220px; }
+}
+.svt-report .firma-final .taller { font-weight: 700; }
+.svt-report .firma-img {
+  display: block;
+  max-width: 180px;
+  max-height: 80px;
+  object-fit: contain;
+  margin: 0 auto 8px;
+}
+.svt-report .firma-label {
+  font-size: 10px;
+  color: #555;
+  margin-bottom: 4px;
+}
+.svt-report .firma-name {
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 18px;
+}
+.svt-report .empty-note {
+  font-size: 12px;
+  color: #999;
+  text-align: center;
+  padding: 30px 0;
+}
+.svt-report .report-footer-logos {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 18px 16px;
+}
+.svt-report .report-footer-logos img {
+  max-height: 50px;
+  max-width: 130px;
+  object-fit: contain;
+}

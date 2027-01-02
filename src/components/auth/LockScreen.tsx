@@ -43,6 +43,8 @@ export function LockScreen() {
     navigate('/login', { replace: true })
   }
 
+  const pinOnly = account?.provider === 'cloud'
+
   return (
     <div className="fixed inset-0 z-[200] flex min-h-dvh items-center justify-center overflow-y-auto bg-canvas px-4 py-8">
       <div
@@ -62,22 +64,24 @@ export function LockScreen() {
         <div className="mt-5">
           <h1 className="font-display text-[24px] font-extrabold tracking-tight text-ink">Sesión bloqueada</h1>
           <p className="mt-1 text-[12px] leading-relaxed text-muted">
-            Por seguridad, la sesión se bloqueó por inactividad. Ingresa tu contraseña para continuar donde estabas.
+            Por seguridad, la sesión se bloqueó por inactividad. Ingresa tu {pinOnly ? 'PIN local' : 'contraseña'} para continuar donde estabas.
           </p>
         </div>
 
         <div className="mt-4 rounded-xl border border-line bg-canvas px-3 py-2.5">
           <p className="text-[11.5px] font-semibold text-ink">{account?.name || settings.business.technician}</p>
-          <p className="truncate text-[11px] text-muted">{account?.email}</p>
+          <p className="truncate text-[11px] text-muted">
+            {account?.email?.endsWith('@taller.local') ? 'Dispositivo vinculado' : account?.email}
+          </p>
         </div>
 
         <form onSubmit={submit} className="mt-4 space-y-3">
           <PasswordInput
-            label="Contraseña"
+            label={pinOnly ? 'PIN local' : 'Contraseña'}
             value={password}
             onChange={setPassword}
             autoComplete="current-password"
-            placeholder="Tu contraseña"
+            placeholder={pinOnly ? 'Tu PIN local' : 'Tu contraseña'}
             autoFocus
             required
           />
@@ -97,11 +101,11 @@ export function LockScreen() {
             type="button"
             onClick={() => {
               signOut()
-              navigate('/recuperar', { replace: true })
+              navigate(pinOnly ? '/acceso' : '/recuperar', { replace: true })
             }}
             className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-brand hover:underline"
           >
-            <KeyRound className="h-3.5 w-3.5" /> Olvidé mi contraseña
+            <KeyRound className="h-3.5 w-3.5" /> {pinOnly ? 'Usar cuenta del taller' : 'Olvidé mi contraseña'}
           </button>
           <button
             type="button"

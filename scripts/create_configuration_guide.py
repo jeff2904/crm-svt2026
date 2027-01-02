@@ -482,9 +482,12 @@ add_table(
     ["Concepto", "Significado"],
     [
         ["App local-first", "Los datos se guardan primero en IndexedDB del navegador. Sin internet la app sigue funcionando. La nube es un espejo."],
-        ["Cuenta local del administrador", "Correo y contraseña que protegen la app en ese dispositivo/origen. Se crea en el primer arranque. No se sincroniza con Supabase."],
-        ["Cuenta de Supabase", "Usuario de Authentication que se usa solo para sincronizar. La app la solicita en Ajustes → Integraciones. Puede usar el mismo correo, pero es otra contraseña."],
-        ["Taller / shop", "Registro de la nube que agrupa datos y contadores. Se crea al conectar Supabase por primera vez."],
+        ["Cuenta del taller en la nube", "Cuenta de Supabase Auth (correo y contraseña) que identifica al taller en todos los dispositivos. Es la recuperación principal."],
+        ["PIN local", "Clave de 4 a 6 dígitos que desbloquea un dispositivo ya autorizado y permite trabajar sin internet. No es la contraseña de la cuenta."],
+        ["Cuenta local heredada", "Cuenta antigua guardada solo en un dispositivo. Sigue sirviendo en ese equipo; puede migrarse a la cuenta del taller para usar un PIN local."],
+        ["Dispositivo vinculado", "Teléfono o PC autorizado desde Ajustes → Dispositivos mediante un QR temporal. Tiene rol Administrador o Técnico y puede revocarse."],
+        ["Cuenta de Supabase", "Usuario de Authentication que autentica la cuenta del taller. Ya no es solo para sincronizar: también es la identidad principal de acceso."],
+        ["Taller / shop", "Registro de la nube que agrupa datos, dispositivos y contadores. Se crea al conectar Supabase por primera vez."],
         ["publicCode", "Código corto de 8 caracteres por orden. Se usa para /s/CODIGO y /t/CODIGO."],
         ["ticketToken / trackingToken", "El enlace largo usa un token largo con ?sb=...; los enlaces cortos modernos usan publicCode. No los confundas."],
         ["Functions", "Código serverless de Netlify: track.mjs, ticket.mjs y decolecta.mjs. No se publican con Netlify Drop."],
@@ -496,12 +499,12 @@ add_table(
 
 add_heading(doc, "1.4 Orden recomendado", 3)
 add_step(doc, 1, "Crear el proyecto Supabase y ejecutar schema.sql.")
-add_step(doc, 2, "Configurar autenticación por correo y copiar credenciales públicas.")
-add_step(doc, 3, "Subir el proyecto a GitHub, crear el sitio en Netlify y configurar variables.")
+add_step(doc, 2, "Configurar autenticación por correo, activar Anonymous Sign-Ins y copiar credenciales públicas.")
+add_step(doc, 3, "Subir el proyecto a GitHub, crear el sitio en Netlify y configurar variables, incluidas VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.")
 add_step(doc, 4, "Desplegar la PWA con Functions y verificar que el sitio abra por la raíz.")
-add_step(doc, 5, "En el primer arranque, crear la cuenta local del administrador y guardar el código de recuperación.")
+add_step(doc, 5, "Conectar el primer dispositivo con la cuenta del taller y crear el PIN local. Solo en una instalación sin nube se crea la cuenta local heredada.")
 add_step(doc, 6, "Configurar el taller, la marca, los documentos y los correlativos.")
-add_step(doc, 7, "Conectar Supabase en la app y sincronizar.")
+add_step(doc, 7, "En Ajustes → Dispositivos, vincular otros equipos por QR con rol Administrador o Técnico.")
 add_step(doc, 8, "Configurar ShortLinkBase, DNI/RUC y probar /s/, /t/ y PDF.")
 add_step(doc, 9, "Instalar la PWA, probar offline, respaldar y cerrar la salida a producción.")
 
@@ -638,16 +641,17 @@ add_step(doc, 2, "Activa Email provider.")
 add_step(doc, 3, "Recomendado en producción: deja Confirm email activado. Si lo desactivas para pruebas, vuelve a activarlo antes de abrir al público.")
 add_step(doc, 4, "En Authentication → URL Configuration, coloca la URL final del sitio en Site URL. Ejemplo: https://crm-svt.netlify.app.")
 add_step(doc, 5, "No se usan OAuth ni enlaces mágicos. La configuración de Site URL sirve para correos de confirmación y recuperación.")
+add_step(doc, 6, "Activa Authentication → Sign In / Providers → Anonymous Sign-Ins. Lo necesitan los dispositivos vinculados por QR.")
 
 add_heading(doc, "5.2 Crear el usuario del taller", 3)
 add_bullets(
     doc,
     [
-        "La vía normal es crear la cuenta desde la app: Ajustes → Integraciones → Supabase → Crear cuenta.",
-        "Si Confirm email está activo, revisa la bandeja de entrada y confirma el correo antes de iniciar sesión.",
-        "Alternativa: Authentication → Users → Add user. Crea el correo y contraseña del taller y confirma el usuario.",
-        "Usa el mismo usuario de Supabase en todos los dispositivos. No necesitas crear una cuenta distinta por celular.",
-        "La cuenta local del administrador de la app es otra cosa: protege el dispositivo y no se sincroniza.",
+        "Para un proyecto nuevo, crea una sola vez la cuenta del taller desde Ajustes → Integraciones → Supabase → Crear cuenta o desde Authentication → Users → Add user.",
+        "Si Confirm email está activo, confirma el correo antes de iniciar sesión.",
+        "Usa la misma cuenta del taller en todos los dispositivos: en un dispositivo nuevo elige Mi cuenta. No necesitas crear una cuenta distinta por celular.",
+        "Al entrar, la app pide un PIN local de 4 a 6 dígitos para desbloquear ese dispositivo y trabajar sin internet.",
+        "Los técnicos pueden entrar por QR desde Ajustes → Dispositivos, con rol Técnico. No se comparte la contraseña del administrador.",
     ],
 )
 
@@ -667,9 +671,25 @@ add_table(
 add_callout(
     doc,
     "No confundas las cuentas",
-    "La cuenta local del administrador de la app y la cuenta de Supabase son independientes. Puedes usar el mismo correo, pero las contraseñas son distintas. La app pide la primera al abrir; la segunda solo al conectar la nube.",
+    "La cuenta del taller en Supabase es la identidad principal. El PIN local solo desbloquea un dispositivo autorizado. La antigua cuenta local de administrador sigue funcionando en equipos anteriores, pero ya no es necesaria para un dispositivo nuevo.",
     "info",
 )
+
+add_heading(doc, "5.4 Acceso en dispositivos nuevos y QR", 3)
+add_step(doc, 1, "En el hosting, declara VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY y vuelve a desplegar. La anon key es pública; la seguridad real está en RLS.")
+add_step(doc, 2, "En el dispositivo nuevo elige Mi cuenta e inicia sesión con el correo del taller; la app descarga datos y pide el PIN local.")
+add_step(doc, 3, "Para vincular sin contraseña, en un dispositivo autorizado entra a Ajustes → Dispositivos, elige rol Administrador o Técnico y pulsa Generar QR.")
+add_step(doc, 4, "En el dispositivo nuevo elige Vincular dispositivo, escanea el QR y define su PIN local. El QR vence en 10 minutos y sirve una sola vez.")
+add_step(doc, 5, "El administrador puede ver los dispositivos vinculados y revocar su acceso desde la misma pantalla.")
+add_bullets(
+    doc,
+    [
+        "El QR no contiene la contraseña del administrador; contiene una invitación temporal.",
+        "El técnico no puede entrar a ajustes, ventas, caja, inventario ni reportes financieros.",
+        "Revocar un dispositivo impide su siguiente sincronización; si estaba sin internet, puede conservar datos locales hasta que vuelva a conectarse.",
+    ],
+)
+add_step(doc, 6, "Si ya tenías un proyecto Supabase anterior, ejecuta solo supabase/migrations/20270102_access_devices_roles.sql (o vuelve a ejecutar schema.sql completo, que ya lo incluye).")
 
 add_heading(doc, "6. Limpiar datos de prueba (opcional)", 2)
 add_para(doc, "Si el proyecto Supabase actual tiene datos de pruebas y quieres empezar producción limpia, tienes dos caminos. El más seguro es crear un proyecto Supabase nuevo y ejecutar schema.sql. Si reutilizas el proyecto actual, sigue estas reglas.")
@@ -919,8 +939,8 @@ add_page_break()
 add_heading(doc, "Parte IV — Configuración de la aplicación", 1)
 add_heading(doc, "12. Primer arranque", 2)
 add_step(doc, 1, "Abre https://TU-DOMINIO/ (la raíz). No uses /s/ ni /t/ para administrar.")
-add_step(doc, 2, "Crea la cuenta local del administrador: correo, nombre y contraseña.")
-add_step(doc, 3, "Guarda el código de recuperación de 16 caracteres. Se muestra una sola vez. Si lo pierdes, no hay recuperación local.")
+add_step(doc, 2, "Con la conexión fija de Supabase declarada, elige Mi cuenta e inicia sesión con el correo del taller. En una instalación sin nube, crea la cuenta local heredada y guarda su código de recuperación.")
+add_step(doc, 3, "Crea el PIN local de 4 a 6 dígitos que se pedirá para desbloquear este dispositivo.")
 add_step(doc, 4, "Configura el bloqueo por inactividad en Ajustes → Seguridad (15 minutos por defecto).")
 add_step(doc, 5, "Instala la PWA con el icono de instalación de Chrome/Edge o “Agregar a pantalla de inicio” en el celular.")
 add_step(doc, 6, "Comprueba que la app abra sin conexión después de una primera carga completa.")
@@ -930,7 +950,7 @@ add_callout(
     "El IndexedDB de https://TU-DOMINIO/ es independiente del IndexedDB de localhost u otro dominio. Antes de publicar, exporta un respaldo JSON de localhost y restáuralo en producción si necesitas los datos. Los tickets impresos con localhost no sirven en producción.",
     "warn",
 )
-add_para(doc, "Cada dispositivo necesita su propia cuenta local de administrador. Esa cuenta no se sincroniza. Los datos sí se sincronizan mediante la cuenta de Supabase, que se configura en el paso 14.")
+add_para(doc, "La cuenta del taller y los datos se sincronizan. Cada dispositivo que se autoriza guarda solo su propio PIN local; no se crea una cuenta nueva por celular. Los técnicos se vinculan desde Ajustes → Dispositivos con rol Técnico.")
 
 add_heading(doc, "13. Datos del taller y marca", 2)
 add_para(doc, "Ve a Ajustes. Completa en este orden:")
@@ -970,12 +990,13 @@ add_step(doc, 4, "Pulsa Crear cuenta o Conectar. Si el usuario ya existe, inicia
 add_step(doc, 5, "El sistema crea o vincula el taller y muestra un shop_id. Anótalo para soporte.")
 add_step(doc, 6, "Pulsa Sincronizar ahora o espera la sincronización automática (15 segundos, foco de pestaña y eventos Realtime).")
 add_step(doc, 7, "Verifica en Supabase → Table Editor → sync_rows que aparezcan filas con entity = orders, clients, equipment, etc.")
-add_step(doc, 8, "En un segundo dispositivo, instala la app, crea su cuenta local, pega la misma URL/key e inicia sesión con la misma cuenta de Supabase. Deben aparecer los mismos datos.")
+add_step(doc, 8, "En un segundo dispositivo, con VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY desplegadas, elige Mi cuenta e inicia sesión con la cuenta del taller. Si no hay conexión fija, usa el QR de Ajustes → Dispositivos. Deben aparecer los mismos datos.")
 add_bullets(
     doc,
     [
-        "La configuración de Supabase no se sincroniza: cada dispositivo debe pegar URL, anon key e iniciar sesión.",
-        "La cuenta local del administrador no se sincroniza; la contraseña de Supabase solo sirve para la nube.",
+        "La configuración de Supabase no se sube al espejo: cada dispositivo puede ser inicializado por el enlace QR o por la configuración fija del despliegue.",
+        "La sesión de Supabase se usa para bajar datos; el PIN local permite trabajar sin internet después.",
+        "El PIN local de cada dispositivo no se sincroniza. La contraseña del taller en la nube es la que permite recuperar acceso y restablecer el PIN.",
         "Si la app está en modo Solo local, los enlaces públicos /s/ y /t/ no encontrarán los datos desde otro teléfono.",
         "La sincronización es LWW (último cambio gana). Evita editar el mismo registro en dos equipos sin sincronizar.",
         "Usa un solo taller por proyecto Supabase para simplificar soporte y facturación.",
@@ -1095,13 +1116,14 @@ add_bullets(
 add_heading(doc, "17.3 Informe técnico de rechazo de garantía", 3)
 add_para(
     doc,
-    "En una orden EG pulsa Rechazar garantía. Elige el motivo, adjunta de 3 a 6 fotos (falla, modelo/serie y evidencias), anota con círculos, flechas y texto libre, edita el contenido, firma como responsable y finaliza. El número anual se asigna al finalizar (por ejemplo, INFORME 2027 – N°001) y la orden pasa a Garantía rechazada. Descarga Word o PDF o comparte el PDF; si el cliente acepta reparación pagada, crea una FG vinculada, que copia solo cliente, equipo y falla reportada.",
+    "En una orden EG pulsa Rechazar garantía. Elige el motivo, adjunta de 3 a 6 fotos (falla, modelo/serie, adicional opcional y galería de evidencias), anota con círculos, flechas y texto libre, edita el contenido, firma como responsable y finaliza. El número anual se asigna al finalizar (por ejemplo, INFORME 2027 – N°001) y la orden pasa a Garantía rechazada. Descarga Word o PDF o comparte el PDF; si el cliente acepta reparación pagada, crea una FG vinculada, que copia solo cliente, equipo y falla reportada.",
 )
 add_bullets(
     doc,
     [
         "Las plantillas por motivo y el listado de marcas se editan en Ajustes → Informes.",
-        "Las fotos 1 y 2 son obligatorias: falla y modelo/número de serie. Las demás sustentan humedad, oxidación, corrosión o daño físico.",
+        "Las fotos 1 y 2 son obligatorias: falla y modelo/número de serie. La tercera es opcional (adicional) y la galería sustenta humedad, oxidación, corrosión o daño físico.",
+        "El PDF final usa A4, tipografía Inter, fotos en dos columnas, logos de pie y firma del responsable. El Word es real (.docx) y mantiene la misma estructura y fuentes.",
         "El informe final queda bloqueado; el Word es editable y el PDF es la versión para enviar.",
         "El informe puede entregarse al cliente como anexo del acta; el cliente firma solo el acta de entrega.",
     ],
@@ -1184,9 +1206,9 @@ add_checklist(
     [
         "Repositorio GitHub actualizado, sin node_modules, dist, .env ni claves.",
         "Supabase nuevo o limpiado; schema.sql ejecutado completo; tablas y Functions verificadas.",
-        "Authentication por correo configurado; Site URL correcta; usuario del taller confirmado.",
+        "Authentication por correo y Anonymous Sign-Ins configurados; Site URL correcta; usuario del taller confirmado.",
         "Netlify conectado a GitHub o desplegado con CLI; Deploys Published.",
-        "Variables SUPABASE_URL y SUPABASE_ANON_KEY configuradas para Functions y desplegadas.",
+        "Variables SUPABASE_URL y SUPABASE_ANON_KEY configuradas para Functions, y VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY para el acceso de dispositivos nuevos.",
         "Functions track, ticket y, si aplica, decolecta visibles.",
         "Dominio HTTPS y Site URL de Supabase apuntando al dominio final.",
         "Service worker actualizado después del deploy.",
@@ -1196,13 +1218,14 @@ add_heading(doc, "20.2 Aplicación", 3)
 add_checklist(
     doc,
     [
-        "Cuenta local de administrador creada y código de recuperación guardado.",
+        "Cuenta del taller probada en la nube y PIN local creado; código de recuperación de la cuenta local heredada guardado si existe.",
         "Datos del taller, RUC, dirección, teléfono, WhatsApp y horario correctos.",
         "Logo, sello, colores, tema y tematización por temporada revisados.",
         "Tarifa de diagnóstico, garantía, abandono de 30 días, alertas y feriados revisados.",
         "Correlativos EG/FG/EQ/V ajustados al siguiente número real.",
         "Términos, nota legal, nota de abandono y firma revisados por el responsable.",
         "Supabase conectado, sync_rows verificado y sincronización probada en dos dispositivos.",
+        "QR de administrador y técnico probado; revocación de dispositivo verificada; accesos de técnico sin finanzas ni ajustes.",
         "ShortLinkBase = https://TU-DOMINIO, sin /s ni barra final.",
         "DNI/RUC probado con documento real o desactivado manualmente.",
         "Ticket Carta, PDF con DNI/RUC, seguimiento y ticket vencido/abandono probados.",

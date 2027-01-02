@@ -9,6 +9,20 @@ function padSequence(sequence: number): string {
   return String(sequence).padStart(3, '0')
 }
 
+export function reportCompany(report: TechnicalReport, settings: Settings): TechnicalReport['company'] {
+  return (
+    report.company || {
+      sender: `${settings.business.name || 'SERVITEC R&J'} - ST`,
+      legalName: settings.business.name || 'SERVITEC R&J',
+      technician: settings.business.technician || report.responsible || settings.business.name || '',
+      phone: settings.business.phone || settings.business.whatsapp || '',
+      email: settings.business.email || '',
+      logoLeft: settings.branding.logoDataUrl || null,
+      logoRight: settings.branding.sealDataUrl || null,
+    }
+  )
+}
+
 export function reportTitle(report: Pick<TechnicalReport, 'reportYear' | 'reportSequence' | 'reportNumber'>): string {
   if (report.reportNumber) return report.reportNumber
   if (report.reportSequence) return `INFORME ${report.reportYear} – N°${padSequence(report.reportSequence)}`
@@ -63,17 +77,23 @@ export function fillReportTemplate(
   reason?: Pick<ReportReasonTemplate, 'label'>,
 ): string {
   const equipment = `${order.equipment.type || 'equipo'} ${order.equipment.brand || ''} ${order.equipment.model || ''}`.trim()
+  const issueRaw = (order.issue || '').trim()
+  const issueFirst = issueRaw.split(/(?<=[.!?])\s+/)[0]?.replace(/[.!?]+$/, '').trim() || ''
+  const issuePhrase = issueFirst
+    ? `la falla reportada (${issueFirst.charAt(0).toLowerCase()}${issueFirst.slice(1)})`
+    : 'la falla reportada'
   const values: Record<string, string> = {
     tipo_equipo: order.equipment.type || 'equipo',
-    falla_reportada: order.issue || '[completar falla reportada]',
-    zona_afectada: '[completar zona afectada]',
-    componentes_afectados: '[completar componentes afectados]',
-    posible_origen: '[completar posible origen]',
-    componentes: '[completar componentes]',
-    falla: order.issue || '[completar falla]',
-    recomendacion_cliente: '[completar recomendación]',
-    descripcion_motivo: '[completar descripción técnica del motivo]',
-    conclusion_tecnica: '[completar conclusión técnica]',
+    tipo_equipo_mayus: (order.equipment.type || 'EQUIPO').toUpperCase(),
+    falla_reportada: issuePhrase,
+    zona_afectada: 'el interior del equipo',
+    componentes_afectados: 'los componentes internos',
+    posible_origen: 'el interior del equipo',
+    componentes: 'los componentes internos',
+    falla: issuePhrase,
+    recomendacion_cliente: 'realizar la reparación fuera de garantía',
+    descripcion_motivo: 'la causa técnica identificada no se encuentra relacionada con un defecto de fabricación',
+    conclusion_tecnica: 'la falla no se encuentra cubierta por las condiciones de garantía del fabricante',
     equipo: equipment,
     cliente: order.client.name,
     folio: order.folio,
@@ -131,6 +151,15 @@ export async function createWarrantyReport(orderId: string, accountName?: string
     id: uuid(),
     orderId: order.id,
     orderFolio: order.folio,
+    company: {
+      sender: `${settings.business.name || 'SERVITEC R&J'} - ST`,
+      legalName: settings.business.name || 'SERVITEC R&J',
+      technician: settings.business.technician || accountName || settings.business.name || '',
+      phone: settings.business.phone || settings.business.whatsapp || '',
+      email: settings.business.email || '',
+      logoLeft: settings.branding.logoDataUrl || null,
+      logoRight: settings.branding.sealDataUrl || null,
+    },
     reportYear: year,
     reportSequence: null,
     reportNumber: null,
@@ -158,7 +187,7 @@ export async function createWarrantyReport(orderId: string, accountName?: string
     customerReport: order.issue,
     powerSupply: '',
     warrantyReference: settings.reports?.defaultReference || '',
-    visualInspection: 'Se realizó la inspección visual del equipo, encontrándose las siguientes evidencias:',
+    visualInspection: '',
     diagnosis: fillReportTemplate(reason.diagnosis, order, settings, reason),
     conclusions: fillReportTemplate(reason.conclusions, order, settings, reason),
     recommendations: '',
@@ -198,8 +227,9 @@ export function reportReadyError(report: TechnicalReport): string | null {
   if (!report.signatureDataUrl) return 'Falta la firma del responsable de la revisión.'
   const roles = report.photos.map((photo) => photo.role)
   const evidence = report.photos.filter((photo) => photo.role === 'evidence').length
-  if (!roles.includes('failure') || !roles.includes('serial') || evidence < 1) {
-    return 'Agrega las fotos obligatorias: falla, modelo/serie y al menos una evidencia.'
+  const extra = report.photos.filter((photo) => photo.role === 'extra').length
+  if (!roles.includes('failure') || !roles.includes('serial') || (extra < 1 && evidence < 1)) {
+    return 'Agrega las fotos obligatorias: falla, modelo/serie y al menos una adicional o evidencia.'
   }
   if (report.photos.length < 3 || report.photos.length > 6) return 'El informe debe tener entre 3 y 6 fotos.'
   if (!report.diagnosis.trim() || !report.conclusions.trim()) return 'Completa el diagnóstico y las conclusiones.'

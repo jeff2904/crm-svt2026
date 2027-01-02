@@ -6,6 +6,7 @@ import {
   Camera,
   CircleCheck,
   Download,
+  Eye,
   FileText,
   ImagePlus,
   MessageCircle,
@@ -20,11 +21,14 @@ import type { ReportAnnotation, ReportPhotoRole, TechnicalReport, TechnicalRepor
 import {
   fillReportTemplate,
   finalizeTechnicalReport,
+  reportCompany,
   reportFindingsSummary,
   reportTitle,
   updateTechnicalReport,
 } from '../lib/technical-reports'
+import { buildReportSections } from '../lib/report-document'
 import { compressImage, copyText, formatDate, formatDateTime, uuid } from '../lib/utils'
+import '../components/reports/report-document.css'
 import { useSettings } from '../providers/SettingsProvider'
 import { useAuth } from '../providers/AuthProvider'
 import { useToast } from '../components/ui/Toast'
@@ -38,6 +42,7 @@ import { ReportPhotoAnnotator, ReportPhotoOverlay } from '../components/reports/
 const REPORT_PHOTO_HELP: Record<ReportPhotoRole, string> = {
   failure: 'Foto 1 · Falla visible',
   serial: 'Foto 2 · Modelo y N° de serie',
+  extra: 'Foto 3 · Adicional (opcional)',
   evidence: 'Evidencia de humedad, oxidación, corrosión o daño',
 }
 
@@ -49,6 +54,7 @@ function orderedPhotos(photos: TechnicalReportPhoto[]): TechnicalReportPhoto[] {
   return [
     ...photos.filter((photo) => photo.role === 'failure'),
     ...photos.filter((photo) => photo.role === 'serial'),
+    ...photos.filter((photo) => photo.role === 'extra'),
     ...photos.filter((photo) => photo.role === 'evidence'),
   ]
 }
@@ -56,6 +62,7 @@ function orderedPhotos(photos: TechnicalReportPhoto[]): TechnicalReportPhoto[] {
 function photoLabel(photo: TechnicalReportPhoto, photos: TechnicalReportPhoto[]): string {
   if (photo.role === 'failure') return 'Evidencia de la falla'
   if (photo.role === 'serial') return 'Modelo y N° de serie'
+  if (photo.role === 'extra') return 'Evidencia adicional'
   const evidence = photos.filter((item) => item.role === 'evidence')
   return `Evidencia ${Math.max(1, evidence.findIndex((item) => item.id === photo.id) + 1)}`
 }
@@ -90,6 +97,7 @@ export default function InformeTecnicoPage() {
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [annotating, setAnnotating] = useState<TechnicalReportPhoto | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const uploadRoleRef = useRef<ReportPhotoRole>('evidence')
 
@@ -104,6 +112,11 @@ export default function InformeTecnicoPage() {
   const editable = Boolean(draft && draft.status === 'draft')
   const photos = useMemo(() => (draft ? orderedPhotos(draft.photos) : []), [draft])
   const findingsText = reportFindingsSummary(draft?.findings)
+  const previewHtml = useMemo(
+    () => (previewOpen && draft ? buildReportSections(draft, settings).map((section) => section.html).join('\n') : ''),
+    [previewOpen, draft, settings],
+  )
+  const previewCompany = draft ? reportCompany(draft, settings) : null
 
   if (report === undefined) {
     return (
@@ -133,6 +146,12 @@ export default function InformeTecnicoPage() {
   const patch = (value: Partial<TechnicalReport>) => {
     if (!editable) return
     setDraft((prev) => (prev ? { ...prev, ...value } : prev))
+    setDirty(true)
+  }
+
+  const patchCompany = (value: Partial<TechnicalReport['company']>) => {
+    if (!editable) return
+    setDraft((prev) => (prev ? { ...prev, company: { ...reportCompany(prev, settings), ...value } } : prev))
     setDirty(true)
   }
 
@@ -182,7 +201,7 @@ export default function InformeTecnicoPage() {
     setBusy(extension)
     try {
       const exporter = await import('../lib/report-export')
-      const blob = extension === 'pdf' ? await exporter.buildReportPdf(draft) : await exporter.buildReportDocx(draft)
+      const blob = extension === 'pdf' ? await exporter.buildReportPdf(draft, settings) : await exporter.buildReportDocx(draft, settings)
       downloadBlob(blob, exporter.reportFileName(draft, extension))
       toast.success(extension === 'pdf' ? 'PDF descargado' : 'Word descargado')
     } catch (error) {
@@ -196,7 +215,7 @@ export default function InformeTecnicoPage() {
     setBusy('share')
     try {
       const exporter = await import('../lib/report-export')
-      const blob = await exporter.buildReportPdf(draft)
+      const blob = await exporter.buildReportPdf(draft, settings)
       const file = new File([blob], exporter.reportFileName(draft, 'pdf'), { type: 'application/pdf' })
       const shareData: ShareData = { files: [file], title: reportTitle(draft), text: `Informe técnico ${reportTitle(draft)}` }
       if (navigator.canShare?.(shareData)) {
@@ -285,6 +304,7 @@ export default function InformeTecnicoPage() {
   const missing = {
     failure: !photos.some((photo) => photo.role === 'failure'),
     serial: !photos.some((photo) => photo.role === 'serial'),
+    extra: !photos.some((photo) => photo.role === 'extra'),
     evidence: !photos.some((photo) => photo.role === 'evidence'),
   }
   const final = draft.status === 'final'
@@ -304,6 +324,9 @@ export default function InformeTecnicoPage() {
                 Guardar borrador
               </Button>
             )}
+            <Button variant="secondary" leftIcon={Eye} onClick={() => setPreviewOpen(true)}>
+              Vista previa
+            </Button>
             <Button variant="secondary" leftIcon={Download} loading={busy === 'docx'} onClick={() => void exportFile('docx')}>
               Word
             </Button>
@@ -383,6 +406,39 @@ export default function InformeTecnicoPage() {
               </Field>
               <Field label="Observaciones iniciales">
                 <Input value={draft.equipment.initialObservations} disabled={!editable} onChange={(event) => patchEquipment({ initialObservations: event.target.value })} />
+              </Field>
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Datos del taller para el informe" icon={FileText}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="De (cabecera)">
+                <Input
+                  value={reportCompany(draft, settings).sender}
+                  disabled={!editable}
+                  onChange={(event) => patchCompany({ sender: event.target.value })}
+                />
+              </Field>
+              <Field label="Técnico / taller (pie)">
+                <Input
+                  value={reportCompany(draft, settings).technician}
+                  disabled={!editable}
+                  onChange={(event) => patchCompany({ technician: event.target.value })}
+                />
+              </Field>
+              <Field label="Celular (pie)">
+                <Input
+                  value={reportCompany(draft, settings).phone}
+                  disabled={!editable}
+                  onChange={(event) => patchCompany({ phone: event.target.value })}
+                />
+              </Field>
+              <Field label="Correo (pie)">
+                <Input
+                  value={reportCompany(draft, settings).email}
+                  disabled={!editable}
+                  onChange={(event) => patchCompany({ email: event.target.value })}
+                />
               </Field>
             </div>
           </SectionCard>
@@ -476,6 +532,15 @@ export default function InformeTecnicoPage() {
               <Button variant="secondary" size="sm" leftIcon={Upload} onClick={() => choosePhoto('serial')} disabled={!editable}>
                 {missing.serial ? 'Agregar modelo/serie' : 'Cambiar modelo/serie'}
               </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={ImagePlus}
+                onClick={() => choosePhoto('extra')}
+                disabled={!editable || (photos.length >= 6 && missing.extra)}
+              >
+                {missing.extra ? 'Agregar adicional' : 'Cambiar adicional'}
+              </Button>
               <Button variant="secondary" size="sm" leftIcon={ImagePlus} onClick={() => choosePhoto('evidence')} disabled={!editable || photos.length >= 6}>
                 Agregar evidencia
               </Button>
@@ -488,7 +553,9 @@ export default function InformeTecnicoPage() {
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[11px] font-bold text-ink">{photoLabel(photo, photos)}</p>
-                      <p className="truncate text-[10px] text-faint">{index < 2 ? 'Obligatoria' : 'Evidencia'}</p>
+                      <p className="truncate text-[10px] text-faint">
+                        {index < 2 ? 'Obligatoria' : photo.role === 'extra' ? 'Adicional opcional' : 'Evidencia'}
+                      </p>
                     </div>
                     <div className="flex items-center gap-1">
                       <Button variant="secondary" size="sm" leftIcon={Type} onClick={() => setAnnotating(photo)} disabled={!editable}>
@@ -500,9 +567,10 @@ export default function InformeTecnicoPage() {
                 </div>
               ))}
             </div>
-            {(missing.failure || missing.serial || missing.evidence) && (
+            {(missing.failure || missing.serial || (missing.extra && missing.evidence) || photos.length < 3) && (
               <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-[11.5px] leading-relaxed text-warn">
-                Faltan fotos obligatorias. Debes incluir la falla, el modelo/serie y al menos una evidencia. Mínimo 3 y máximo 6.
+                Faltan fotos obligatorias. Debes incluir la falla, el modelo/serie y al menos una foto adicional o de evidencia.
+                Mínimo 3 y máximo 6 fotos.
               </p>
             )}
           </SectionCard>
@@ -588,13 +656,33 @@ export default function InformeTecnicoPage() {
           </SectionCard>
           <div className="card p-3.5 text-[11.5px] leading-relaxed text-muted">
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Reglas del informe</p>
-            <p>Las fotos 1 y 2 son obligatorias: falla y modelo/serie. Las demás sustentan humedad, oxidación, corrosión o daño físico.</p>
+            <p>Las fotos 1 y 2 son obligatorias: falla y modelo/serie. La tercera es opcional y las demás sustentan humedad, oxidación, corrosión o daño físico.</p>
             <p className="mt-2">Las anotaciones se guardan como capa separada. La foto original no se altera.</p>
             <p className="mt-2">El Word es editable; el PDF es la versión final para enviar.</p>
             <p className="mt-2">El cliente firma solo el acta de entrega; el informe lleva la firma del responsable.</p>
           </div>
         </aside>
       </div>
+
+      <Modal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title="Vista previa del informe"
+        description="Diseño final para PDF y Word. Los cambios del editor se reflejan al instante."
+        size="full"
+      >
+        <div className="max-h-[80vh] overflow-auto rounded-xl bg-[#eef3f2] p-3 sm:p-5">
+          <div className="svt-report">
+            <div className="report" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+            {previewCompany && (previewCompany.logoLeft || previewCompany.logoRight) && (
+              <div className="report-footer-logos">
+                {previewCompany.logoLeft ? <img src={previewCompany.logoLeft} alt="Logo del taller" /> : <span />}
+                {previewCompany.logoRight ? <img src={previewCompany.logoRight} alt="Sello de la marca" /> : <span />}
+              </div>
+            )}
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         open={Boolean(annotating)}

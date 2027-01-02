@@ -74,6 +74,16 @@ export function ensureDatabase(): Promise<void> {
           merged.messages.trackingTemplate = defaults.messages.trackingTemplate
           dirty = true
         }
+        // Migración de las plantillas iniciales incompletas a los textos base completos.
+        // Solo se ejecuta una vez por instalación y conserva las marcas personalizadas.
+        if (current.reports && !(current.reports.version >= 4)) {
+          merged.reports = {
+            ...merged.reports,
+            version: 4,
+            reasons: defaults.reports.reasons.map((reason) => ({ ...reason })),
+          }
+          dirty = true
+        }
         if (JSON.stringify(merged) !== JSON.stringify(current)) {
           dirty = true
         }

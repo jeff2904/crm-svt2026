@@ -8,12 +8,15 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { AuthAccount } from '../lib/types'
+import type { AccessRole, AuthAccount } from '../lib/types'
 import {
+  changeCloudPin,
   changePassword as changeLocalPassword,
   getAuthAccount,
   prepareAdminAccount,
+  prepareCloudDeviceAccount,
   resetPasswordWithRecovery,
+  saveCloudDeviceAccount,
   savePreparedAccount,
   verifyPassword,
   type PreparedAccount,
@@ -29,20 +32,39 @@ import {
   writeSession,
 } from '../lib/auth-session'
 import { useSettings } from './SettingsProvider'
+import { pairCloudIdentity, signInCloudIdentity } from '../lib/cloud-auth'
+import { cloudConfigFromSettings, fixedCloudConfig, type CloudConfig } from '../lib/cloud-config'
 
-export type AuthStatus = 'loading' | 'setup' | 'unauthenticated' | 'authenticated' | 'locked'
+export type AuthStatus = 'loading' | 'setup' | 'cloud' | 'unauthenticated' | 'authenticated' | 'locked'
 
 interface AuthContextValue {
   status: AuthStatus
   account: AuthAccount | null
+  role: AccessRole
   prepareAccount: (input: { name: string; email: string; password: string }) => Promise<string>
   completeSetup: (password: string) => Promise<void>
   signIn: (email: string, password: string, remember: boolean) => Promise<void>
+  signInPin: (pin: string, remember: boolean) => Promise<void>
+  signInCloud: (
+    email: string,
+    password: string,
+    pin: string,
+    remember: boolean,
+    config?: CloudConfig,
+  ) => Promise<void>
+  pairDevice: (
+    token: string,
+    pin: string,
+    remember: boolean,
+    config?: CloudConfig,
+    shopId?: string | null,
+  ) => Promise<void>
   signOut: () => void
   lock: () => void
   unlock: (password: string) => Promise<void>
   resetPassword: (email: string, code: string, newPassword: string) => Promise<string>
   changePassword: (currentPassword: string, newPassword: string) => Promise<string>
+  changePin: (currentPin: string, newPin: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -67,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!active) return
       setAccount(current)
       if (!current) {
-        setStatus('setup')
+        setStatus(fixedCloudConfig() || cloudConfigFromSettings(settings) ? 'cloud' : 'setup')
         return
       }
       const session = readSession()
@@ -98,9 +120,83 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('authenticated')
   }, [])
 
+  const signInPin = useCallback(
+    async (pin: string, remember: boolean) => {
+      const current = await getAuthAccount()
+      if (!current) throw new Error('No hay una cuenta configurada en este dispositivo.')
+      const verified = await verifyPassword(current.email, pin)
+      writeSession(verified.email, remember)
+      setLastActivity()
+      setLockedFlag(false)
+      lastActivity.current = Date.now()
+      setAccount(verified)
+      setStatus('authenticated')
+    },
+    [],
+  )
+
+  const signInCloud = useCallback(
+    async (
+      email: string,
+      password: string,
+      pin: string,
+      remember: boolean,
+      config?: CloudConfig,
+    ) => {
+      const target = config || fixedCloudConfig() || cloudConfigFromSettings(settings)
+      if (!target) throw new Error('Falta la configuración en la nube del taller.')
+      const identity = await signInCloudIdentity(target, email, password)
+      const prepared = await prepareCloudDeviceAccount({
+        name: identity.name,
+        email: identity.email || 'dispositivo@taller.local',
+        pin,
+        role: identity.role,
+        cloudUserId: identity.userId,
+        cloudShopId: identity.shopId,
+      })
+      await saveCloudDeviceAccount(prepared)
+      writeSession(prepared.email, remember)
+      setLastActivity()
+      setLockedFlag(false)
+      lastActivity.current = Date.now()
+      setAccount(prepared)
+      setStatus('authenticated')
+    },
+    [settings],
+  )
+
+  const pairDevice = useCallback(
+    async (
+      token: string,
+      pin: string,
+      remember: boolean,
+      config?: CloudConfig,
+      shopId?: string | null,
+    ) => {
+      const target = config || fixedCloudConfig() || cloudConfigFromSettings(settings)
+      if (!target) throw new Error('Falta la configuración en la nube del taller.')
+      const identity = await pairCloudIdentity(target, token, shopId)
+      const prepared = await prepareCloudDeviceAccount({
+        name: identity.name,
+        email: identity.email || 'dispositivo@taller.local',
+        pin,
+        role: identity.role,
+        cloudUserId: identity.userId,
+        cloudShopId: identity.shopId,
+      })
+      await saveCloudDeviceAccount(prepared)
+      writeSession(prepared.email, remember)
+      setLastActivity()
+      setLockedFlag(false)
+      lastActivity.current = Date.now()
+      setAccount(prepared)
+      setStatus('authenticated')
+    },
+    [settings],
+  )
+
   const signOut = useCallback(() => {
     clearSession()
-    setAccount(null)
     setStatus('unauthenticated')
   }, [])
 
@@ -153,6 +249,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return recoveryCode
   }, [])
 
+  const changePin = useCallback(async (currentPin: string, newPin: string) => {
+    await changeCloudPin(currentPin, newPin)
+    const updated = await getAuthAccount()
+    setAccount(updated)
+  }, [])
+
   useEffect(() => {
     if (status !== 'authenticated') return
     const minutes = settings.security?.autoLockMinutes ?? 15
@@ -188,16 +290,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       status,
       account,
+      role: account?.role || 'admin',
       prepareAccount,
       completeSetup,
       signIn,
+      signInPin,
+      signInCloud,
+      pairDevice,
       signOut,
       lock,
       unlock,
       resetPassword,
       changePassword,
+      changePin,
     }),
-    [status, account, prepareAccount, completeSetup, signIn, signOut, lock, unlock, resetPassword, changePassword],
+    [
+      status,
+      account,
+      prepareAccount,
+      completeSetup,
+      signIn,
+      signInPin,
+      signInCloud,
+      pairDevice,
+      signOut,
+      lock,
+      unlock,
+      resetPassword,
+      changePassword,
+      changePin,
+    ],
   )
 
   if (!value) return null

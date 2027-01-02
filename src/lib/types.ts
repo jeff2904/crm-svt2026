@@ -71,6 +71,7 @@ export interface ReportReasonTemplate {
 }
 
 export interface ReportSettings {
+  version: number
   brands: ReportBrandTemplate[]
   reasons: ReportReasonTemplate[]
   defaultReference: string
@@ -210,10 +211,16 @@ export interface Settings {
   updatedAt: string
 }
 
+export type AccessRole = 'admin' | 'technician'
+
 export interface AuthAccount {
   id: 'admin'
   name: string
   email: string
+  role?: AccessRole
+  provider?: 'local' | 'cloud'
+  cloudUserId?: string
+  cloudShopId?: string
   passwordSalt: string
   passwordHash: string
   iterations: number
@@ -496,7 +503,7 @@ export interface SyncMeta {
   settingsDirty?: boolean
 }
 
-export type ReportPhotoRole = 'failure' | 'serial' | 'evidence'
+export type ReportPhotoRole = 'failure' | 'serial' | 'extra' | 'evidence'
 
 export interface ReportAnnotation {
   id: string
@@ -532,6 +539,15 @@ export interface TechnicalReport {
   id: ID
   orderId: ID
   orderFolio: string
+  company: {
+    sender: string
+    legalName: string
+    technician: string
+    phone: string
+    email: string
+    logoLeft: string | null
+    logoRight: string | null
+  }
   reportYear: number
   reportSequence: number | null
   reportNumber: string | null

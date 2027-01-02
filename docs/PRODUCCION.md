@@ -54,6 +54,8 @@ Supabase se usa para:
 4. Verifica en **Table Editor** que existan:
    - `shops`
    - `shop_members`
+   - `shop_devices`
+   - `device_pairings`
    - `sync_rows`
    - `shop_counters`
 
@@ -65,7 +67,11 @@ El script crea tablas, índices, RLS y las funciones:
 - `public_ticket_code(code)`: ticket Carta vigente o estado de abandono/cierre.
 - `public_ticket_verify(code, documento)`: valida DNI/RUC para habilitar el PDF.
 - `claim_folio(...)`: reserva un correlativo atómico por taller para evitar que dos navegadores usen el mismo número.
+- `create_device_pairing(...)`, `redeem_device_pairing(...)`, `list_shop_devices()`, `revoke_shop_device(...)`: invitaciones QR, vinculación y revocación de dispositivos.
+- `is_shop_admin(...)`: control de permisos para `owner`/`admin` frente a `technician`.
 - `sync_rows_lww_guard()`: trigger que ignora actualizaciones atrasadas y evita que un navegador con datos viejos pise el branding nuevo.
+
+> Si ya tenías el proyecto, ejecuta `supabase/migrations/20270102_access_devices_roles.sql` o vuelve a ejecutar `schema.sql` completo.
 
 También agrega `sync_rows` a la publicación Realtime. **Si ya tenías el esquema ejecutado**, vuelve a ejecutar `schema.sql` completo: es idempotente y actualiza las funciones/tablas nuevas.
 
@@ -77,6 +83,7 @@ También agrega `sync_rows` a la publicación Realtime. **Si ya tenías el esque
    - **Confirm email activado** (recomendado en producción): el usuario debe confirmar el correo antes de entrar.
    - **Confirm email desactivado**: permite crear la cuenta y entrar de inmediato; útil para la puesta en marcha.
 4. En **Authentication → URL Configuration**, coloca tu dominio final en **Site URL** (por ejemplo `https://taller.tudominio.com`). No se usa OAuth ni enlaces mágicos, pero Supabase lo emplea en correos de confirmación/recuperación.
+5. Activa **Authentication → Sign In / Providers → Anonymous Sign-Ins**. Los dispositivos vinculados por QR usan una sesión técnica anónima; no es una cuenta con correo y se puede revocar.
 
 ### 1.4 Obtener credenciales públicas
 
@@ -86,6 +93,17 @@ En **Project Settings → API**:
 - **anon public key** o **publishable key**: clave pública.
 
 > Usa únicamente la **anon/publishable key**. **Nunca** pegues la `service_role` en la aplicación ni en el navegador: esa clave omite RLS.
+
+Además, para que un dispositivo nuevo pueda mostrar “Mi cuenta” sin pedir primero la configuración, declara en Netlify → Environment variables y vuelve a desplegar:
+
+```
+VITE_SUPABASE_URL      = https://TU-PROYECTO.supabase.co
+VITE_SUPABASE_ANON_KEY = tu-anon-key
+# Opcional si la cuenta administra varios talleres:
+VITE_SUPABASE_SHOP_ID  = uuid-del-taller
+```
+
+La `anon key` es pública por diseño; la seguridad está en RLS.
 
 ### 1.5 Conectar la app
 
@@ -98,7 +116,7 @@ En la app:
 5. El sistema crea el taller y guarda el **ID del taller**.
 6. Pulsa **Sincronizar ahora** o espera la sincronización automática.
 
-La configuración de Supabase **no se sincroniza** (por seguridad). En un segundo dispositivo debes volver a pegar URL y anon key, e iniciar sesión con la misma cuenta. El resto de datos sí se descarga.
+La configuración de Supabase no se escribe en el espejo (por seguridad). En un segundo dispositivo se usa la configuración fija del despliegue o el QR de **Ajustes → Dispositivos**; después se inicia sesión con la misma cuenta del taller y se crea un PIN local. El resto de datos se descarga.
 
 > **Tiempo real:** Realtime Broadcast avisa a los demás navegadores después de cada push; además hay polling cada 15 s, sincronización al volver a la pestaña y push inmediato al detectar un cambio local. Los cambios de color/configuración y las órdenes nuevas deben verse en segundos.
 >
@@ -138,7 +156,7 @@ Si dejas la URL base vacía, la app mantiene el enlace largo anterior. Netlify D
 - El abandono es automático, con alerta desde 7 días antes; la entrega queda bloqueada y se puede habilitar como excepción con motivo.
 - La protección contra capturas es un disuasivo del navegador; no impide capturas del sistema operativo, de otro dispositivo o del PDF descargado.
 
-> La **cuenta local del sistema** (correo/contraseña inicial) es distinta de la **cuenta de Supabase**. La primera protege el acceso al dispositivo; la segunda solo se usa para sincronizar. Puedes usar el mismo correo, pero son contraseñas independientes.
+> La **cuenta del taller en Supabase** es la identidad principal. El **PIN local** solo desbloquea un dispositivo autorizado y permite trabajar sin internet. La antigua **cuenta local** sigue disponible en equipos heredados, pero ya no hace falta crear una por celular.
 
 ### 1.6 Probar la sincronización
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowRight, CircleAlert, ShieldCheck } from 'lucide-react'
 import { AuthLayout, AuthSplash } from '../../components/auth/AuthLayout'
 import { PasswordInput } from '../../components/auth/PasswordInput'
@@ -194,8 +194,15 @@ export default function SetupPage() {
         <Button type="submit" size="lg" className="w-full" loading={busy} rightIcon={ArrowRight}>
           Crear cuenta segura
         </Button>
+        <Link
+          to="/acceso"
+          className="flex items-center justify-center rounded-xl border border-line bg-surface px-3 py-2.5 text-[12px] font-semibold text-brand hover:border-brand/40"
+        >
+          Ya tengo una cuenta del taller: vincular este dispositivo
+        </Link>
         <p className="text-center text-[10.5px] leading-relaxed text-faint">
-          La cuenta se guarda solo en este dispositivo. Si usas varios equipos, configura Supabase por separado.
+          La cuenta local se guarda en este dispositivo. Si ya trabajas con una cuenta del taller en la nube, usa el
+          acceso de arriba en lugar de crear otra.
         </p>
       </form>
     </AuthLayout>

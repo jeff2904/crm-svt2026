@@ -27,6 +27,7 @@ import {
   Save,
   Settings as SettingsIcon,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Trash2,
   Upload,
@@ -41,10 +42,11 @@ import { applySettingsToDom, useSettings } from '../providers/SettingsProvider'
 import { useSync } from '../providers/SyncProvider'
 import { useAuth } from '../providers/AuthProvider'
 import { runSync, resetSyncCursor } from '../lib/sync'
-import { passwordIssues } from '../lib/local-auth'
+import { passwordIssues, pinIssues } from '../lib/local-auth'
 import { PasswordInput } from '../components/auth/PasswordInput'
 import { RecoveryCodeCard } from '../components/auth/RecoveryCodeCard'
 import { SeasonalThemeSection } from '../components/settings/SeasonalThemeSection'
+import { DevicesSection } from '../components/settings/DevicesSection'
 import { buildBackup, restoreBackup, validateBackup, clearAllData } from '../lib/backup'
 import { clientFromSettings, ensureCloudShop, getSupabaseClient, signIn, signOut, signUp, translateAuthError, getSessionUser } from '../lib/supabase'
 import { lookupDni, lookupRuc } from '../lib/dni'
@@ -58,7 +60,7 @@ import { ChipsInput, Field, Input, MoneyInput, Segmented, Select, Switch, Textar
 import { Logo, Seal } from '../components/brand/Logo'
 import { cn } from '../lib/utils'
 
-type TabKey = 'business' | 'brand' | 'operation' | 'documents' | 'reports' | 'integrations' | 'security' | 'data'
+type TabKey = 'business' | 'brand' | 'operation' | 'documents' | 'reports' | 'integrations' | 'security' | 'devices' | 'data'
 
 const TABS: { value: TabKey; label: string; icon: typeof Building2 }[] = [
   { value: 'business', label: 'Negocio', icon: Building2 },
@@ -68,6 +70,7 @@ const TABS: { value: TabKey; label: string; icon: typeof Building2 }[] = [
   { value: 'reports', label: 'Informes', icon: FileText },
   { value: 'integrations', label: 'Integraciones', icon: Plug },
   { value: 'security', label: 'Seguridad', icon: Lock },
+  { value: 'devices', label: 'Dispositivos', icon: Smartphone },
   { value: 'data', label: 'Datos y respaldo', icon: Database },
 ]
 
@@ -113,6 +116,7 @@ export default function AjustesPage() {
       {tab === 'reports' && <ReportsSection />}
           {tab === 'integrations' && <IntegrationsSection />}
           {tab === 'security' && <SecuritySection />}
+          {tab === 'devices' && <DevicesSection />}
           {tab === 'data' && <DataSection />}
         </div>
       </div>
@@ -1416,11 +1420,13 @@ function IntegrationsSection() {
               <li>Crea un proyecto gratuito en supabase.com.</li>
               <li>En SQL Editor ejecuta el script del botón “Descargar SQL”.</li>
               <li>Activa el proveedor Email en Authentication → Providers.</li>
+              <li>Activa Anonymous Sign-Ins para las vinculaciones QR.</li>
+              <li>Declara VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en el hosting para el acceso desde dispositivos nuevos.</li>
               <li>Pega la URL del proyecto y la anon key, y pulsa Conectar.</li>
             </ol>
             <p className="mt-1.5 text-[10.5px] leading-relaxed text-warn">
-              Si ya tenías Supabase, vuelve a ejecutar el SQL actualizado: agrega los correlativos atómicos y
-              Realtime.
+              Si ya tenías Supabase, vuelve a ejecutar el SQL actualizado: agrega correlativos atómicos, Realtime,
+              dispositivos QR y permisos por rol.
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <Button
@@ -1711,7 +1717,7 @@ function ApiCard({
 // ==================================================================
 function SecuritySection() {
   const { settings, update } = useSettings()
-  const { account, changePassword, lock, signOut } = useAuth()
+  const { account, changePassword, changePin, lock, signOut } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
   const [minutes, setMinutes] = useState(settings.security?.autoLockMinutes ?? 15)
@@ -1724,6 +1730,7 @@ function SecuritySection() {
   const [busy, setBusy] = useState(false)
   const [newCode, setNewCode] = useState('')
   const [codeConfirmed, setCodeConfirmed] = useState(false)
+  const cloudPin = account?.provider === 'cloud'
 
   useEffect(() => {
     if (!minutesDirty) setMinutes(settings.security?.autoLockMinutes ?? 15)
@@ -1756,29 +1763,45 @@ function SecuritySection() {
     event.preventDefault()
     setError(null)
     if (!current) {
-      setError('Ingresa tu contraseña actual.')
+      setError(cloudPin ? 'Ingresa tu PIN local actual.' : 'Ingresa tu contraseña actual.')
       return
     }
-    const issues = passwordIssues(next)
-    if (issues.length > 0) {
-      setError(issues[0])
-      return
+    if (cloudPin) {
+      const issues = pinIssues(next)
+      if (issues.length > 0) {
+        setError(issues[0])
+        return
+      }
+    } else {
+      const issues = passwordIssues(next)
+      if (issues.length > 0) {
+        setError(issues[0])
+        return
+      }
     }
     if (next !== confirm) {
-      setError('Las contraseñas nuevas no coinciden.')
+      setError(cloudPin ? 'Los PIN nuevos no coinciden.' : 'Las contraseñas nuevas no coinciden.')
       return
     }
     setBusy(true)
     try {
-      const generated = await changePassword(current, next)
-      setNewCode(generated)
-      setCodeConfirmed(false)
-      setCurrent('')
-      setNext('')
-      setConfirm('')
-      toast.success('Contraseña actualizada', 'Guarda el nuevo código de recuperación que aparece abajo.')
+      if (cloudPin) {
+        await changePin(current, next)
+        setCurrent('')
+        setNext('')
+        setConfirm('')
+        toast.success('PIN local actualizado')
+      } else {
+        const generated = await changePassword(current, next)
+        setNewCode(generated)
+        setCodeConfirmed(false)
+        setCurrent('')
+        setNext('')
+        setConfirm('')
+        toast.success('Contraseña actualizada', 'Guarda el nuevo código de recuperación que aparece abajo.')
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cambiar la contraseña.')
+      setError(err instanceof Error ? err.message : 'No se pudo cambiar el acceso.')
     } finally {
       setBusy(false)
     }
@@ -1791,7 +1814,11 @@ function SecuritySection() {
 
   return (
     <div className="space-y-4">
-      <SectionCard title="Cuenta de administrador" description="La cuenta que protege el acceso a este dispositivo." icon={Lock}>
+      <SectionCard
+        title={cloudPin ? 'Acceso al taller' : 'Cuenta de administrador'}
+        description={cloudPin ? 'La identidad se valida en la nube; este dispositivo guarda solo el PIN local.' : 'La cuenta que protege el acceso a este dispositivo.'}
+        icon={Lock}
+      >
         <div className="flex flex-col gap-3 rounded-xl border border-line bg-canvas p-3 sm:flex-row sm:items-center">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-[13px] font-extrabold text-brand">
             {(account?.name || 'A')
@@ -1803,12 +1830,16 @@ function SecuritySection() {
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-bold text-ink">{account?.name || 'Administrador'}</p>
-            <p className="truncate text-[11.5px] text-muted">{account?.email}</p>
+            <p className="truncate text-[11.5px] text-muted">
+              {account?.email?.endsWith('@taller.local') ? 'Dispositivo vinculado' : account?.email}
+            </p>
           </div>
-          <Badge tone="success">Cuenta local protegida</Badge>
+          <Badge tone="success">{cloudPin ? (account?.role === 'technician' ? 'Técnico vinculado' : 'Administrador vinculado') : 'Cuenta local protegida'}</Badge>
         </div>
         <p className="mt-2 text-[11px] leading-relaxed text-faint">
-          La cuenta es local a este dispositivo y no se sincroniza. En otro equipo debes crear o recuperar su propio acceso.
+          {cloudPin
+            ? 'Tu correo y contraseña se administran en la cuenta del taller. En este dispositivo solo se guarda el PIN para desbloquear sin internet. Puedes cambiar el PIN abajo.'
+            : 'La cuenta es local a este dispositivo y no se sincroniza. En otro equipo debes crear o recuperar su propio acceso.'}
         </p>
       </SectionCard>
 
@@ -1817,7 +1848,7 @@ function SecuritySection() {
         description="Protege la sesión cuando dejas el mostrador desatendido."
         icon={ShieldCheck}
       >
-        <Field label="Bloquear la sesión después de" hint="Al bloquearse, se pedirá la contraseña para volver a entrar.">
+        <Field label="Bloquear la sesión después de" hint={`Al bloquearse, se pedirá ${cloudPin ? 'el PIN local' : 'la contraseña'} para volver a entrar.`}>
           <Select
             value={String(minutes)}
             onValueChange={(value) => {
@@ -1837,35 +1868,35 @@ function SecuritySection() {
       </SectionCard>
 
       <SectionCard
-        title="Cambiar contraseña"
-        description="Se generará un nuevo código de recuperación; el anterior deja de funcionar."
+        title={cloudPin ? 'Cambiar PIN local' : 'Cambiar contraseña'}
+        description={cloudPin ? 'Este PIN solo protege el desbloqueo de este dispositivo.' : 'Se generará un nuevo código de recuperación; el anterior deja de funcionar.'}
         icon={KeyRound}
       >
         <form onSubmit={submitPassword} className="space-y-3">
           <PasswordInput
-            label="Contraseña actual"
+            label={cloudPin ? 'PIN local actual' : 'Contraseña actual'}
             value={current}
             onChange={setCurrent}
             autoComplete="current-password"
-            placeholder="Tu contraseña actual"
+            placeholder={cloudPin ? 'Tu PIN local actual' : 'Tu contraseña actual'}
             required
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <PasswordInput
-              label="Nueva contraseña"
+              label={cloudPin ? 'Nuevo PIN local' : 'Nueva contraseña'}
               value={next}
               onChange={setNext}
               autoComplete="new-password"
-              placeholder="Mínimo 8 caracteres"
-              hint="Una letra y un número."
+              placeholder={cloudPin ? '4 a 6 dígitos' : 'Mínimo 8 caracteres'}
+              hint={cloudPin ? 'Solo números.' : 'Una letra y un número.'}
               required
             />
             <PasswordInput
-              label="Confirmar nueva contraseña"
+              label={cloudPin ? 'Confirmar nuevo PIN' : 'Confirmar nueva contraseña'}
               value={confirm}
               onChange={setConfirm}
               autoComplete="new-password"
-              placeholder="Repite la contraseña"
+              placeholder={cloudPin ? 'Repite el PIN' : 'Repite la contraseña'}
               required
             />
           </div>
@@ -1876,7 +1907,7 @@ function SecuritySection() {
             </div>
           )}
           <Button type="submit" loading={busy} leftIcon={KeyRound}>
-            Actualizar contraseña
+            {cloudPin ? 'Actualizar PIN local' : 'Actualizar contraseña'}
           </Button>
         </form>
       </SectionCard>

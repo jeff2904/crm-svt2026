@@ -162,7 +162,8 @@ function InstallPromptButton({ className }: { className?: string }) {
 
 export function AppShell() {
   const { settings } = useSettings()
-  const { account, lock, signOut } = useAuth()
+  const { account, lock, signOut, role } = useAuth()
+  const isAdmin = role === 'admin'
   const location = useLocation()
   const navigate = useNavigate()
   const online = useOnline()
@@ -174,6 +175,7 @@ export function AppShell() {
     navigate('/login', { replace: true })
   }
   const accountName = account?.name || 'Administrador'
+  const accountSubtitle = account?.email?.endsWith('@taller.local') ? 'Dispositivo vinculado' : account?.email || ''
   const initials = accountName
     .split(/\s+/)
     .filter(Boolean)
@@ -211,10 +213,10 @@ export function AppShell() {
 
   const navItems = useMemo(
     () =>
-      APP_NAV.map((item) => {
+      APP_NAV.filter((item) => isAdmin || !['/ventas', '/inventario', '/caja', '/reportes', '/ajustes'].includes(item.to)).map((item) => {
         return { ...item, Icon: NAV_ICONS[item.icon] ?? Search }
       }),
-    [],
+    [isAdmin],
   )
 
   const today = new Intl.DateTimeFormat('es-PE', {
@@ -274,21 +276,23 @@ export function AppShell() {
             })}
           </div>
 
-          <div className="mt-5 rounded-2xl border border-line bg-canvas p-3">
-            <div className="flex items-center gap-2 text-[11.5px] font-bold text-ink">
-              <span className={cn('flex h-2 w-2 rounded-full', online ? 'bg-eg' : 'bg-warn')} />
-              {online ? 'Trabajando local + nube' : 'Modo sin conexión'}
+          {isAdmin && (
+            <div className="mt-5 rounded-2xl border border-line bg-canvas p-3">
+              <div className="flex items-center gap-2 text-[11.5px] font-bold text-ink">
+                <span className={cn('flex h-2 w-2 rounded-full', online ? 'bg-eg' : 'bg-warn')} />
+                {online ? 'Trabajando local + nube' : 'Modo sin conexión'}
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                Todos los datos se guardan en este dispositivo. La nube es un espejo opcional.
+              </p>
+              <Link
+                to="/ajustes"
+                className="mt-2 inline-flex items-center gap-1 text-[11.5px] font-semibold text-brand hover:underline"
+              >
+                Configurar sincronización <ChevronRight className="h-3 w-3" />
+              </Link>
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-muted">
-              Todos los datos se guardan en este dispositivo. La nube es un espejo opcional.
-            </p>
-            <Link
-              to="/ajustes"
-              className="mt-2 inline-flex items-center gap-1 text-[11.5px] font-semibold text-brand hover:underline"
-            >
-              Configurar sincronización <ChevronRight className="h-3 w-3" />
-            </Link>
-          </div>
+          )}
 
           <div className="mt-3">
             <InstallPromptButton />
@@ -302,7 +306,7 @@ export function AppShell() {
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[11.5px] font-semibold text-ink">{accountName}</p>
-              <p className="truncate text-[10px] text-faint">{account?.email}</p>
+              <p className="truncate text-[10px] text-faint">{accountSubtitle}</p>
             </div>
             <IconButton icon={LockKeyhole} label="Bloquear sesión" size="sm" onClick={lock} />
             <IconButton icon={LogOut} label="Cerrar sesión" size="sm" onClick={logout} />
@@ -346,7 +350,7 @@ export function AppShell() {
                   </span>
                 )}
               </Link>
-              <SyncBadge />
+              {isAdmin && <SyncBadge />}
               <ThemeToggle />
               <button
                 type="button"
@@ -397,9 +401,9 @@ export function AppShell() {
               <PackagePlus className="h-6 w-6" strokeWidth={2.2} />
             </Link>
           </div>
-          <NavLink to="/ventas" className={({ isActive }) => cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-semibold', isActive ? 'text-brand' : 'text-faint')}>
-            <ShoppingCart className="h-[21px] w-[21px]" strokeWidth={2} />
-            Ventas
+          <NavLink to={isAdmin ? '/ventas' : '/informes'} className={({ isActive }) => cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-semibold', isActive ? 'text-brand' : 'text-faint')}>
+            {isAdmin ? <ShoppingCart className="h-[21px] w-[21px]" strokeWidth={2} /> : <FileText className="h-[21px] w-[21px]" strokeWidth={2} />}
+            {isAdmin ? 'Ventas' : 'Informes'}
           </NavLink>
           <button
             type="button"
@@ -435,16 +439,18 @@ export function AppShell() {
             <span className="text-[12.5px] font-semibold text-muted">Tema de la aplicación</span>
             <ThemeToggle />
           </div>
-          <Link
-            to="/ajustes"
-            onClick={() => setMoreOpen(false)}
-            className="flex items-center justify-between rounded-xl border border-line px-3 py-2.5 text-[12.5px] font-semibold text-muted hover:text-ink"
-          >
-            <span className="flex items-center gap-2">
-              <Settings className="h-4 w-4" /> Configuración
-            </span>
-            <ChevronRight className="h-4 w-4" />
-          </Link>
+          {isAdmin && (
+            <Link
+              to="/ajustes"
+              onClick={() => setMoreOpen(false)}
+              className="flex items-center justify-between rounded-xl border border-line px-3 py-2.5 text-[12.5px] font-semibold text-muted hover:text-ink"
+            >
+              <span className="flex items-center gap-2">
+                <Settings className="h-4 w-4" /> Configuración
+              </span>
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          )}
           <div className="rounded-xl border border-line bg-canvas p-3">
             <div className="flex items-center gap-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-[10px] font-extrabold text-brand">
@@ -452,7 +458,7 @@ export function AppShell() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[12px] font-semibold text-ink">{accountName}</p>
-                <p className="truncate text-[10.5px] text-faint">{account?.email}</p>
+                <p className="truncate text-[10.5px] text-faint">{accountSubtitle}</p>
               </div>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
